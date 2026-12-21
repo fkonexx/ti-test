@@ -2,7 +2,7 @@
 //  ЧОТИРИ ІМПЕРІЇ 9.0 — клієнт (логіка, інтерфейс, мережа)
 //  Рендер світу (біоми, туман, мінімапа) — у render.js
 // ============================================================
-const GAME_VERSION = '9.0.0';
+const GAME_VERSION = '9.0.1';
 const socket = io();
 const me = { index: -1, color: null, host: false, id: null, debug: false };
 let gameKind = 'multi', roomPublic = true, roomsTimer = null, quickPending = false, quickTimer = null;
@@ -731,8 +731,10 @@ function tap(px, py) {
 
 let lastFrameT = 0;
 function draw(ts) {
-  requestAnimationFrame(draw); if (!canvas) return;
-  const now = ts || performance.now(); const dt = Math.min(0.1, Math.max(0, (now - (lastFrameT || now)) / 1000)); lastFrameT = now;
+  requestAnimationFrame(draw); if (!canvas || document.hidden) return;
+  const now = ts || performance.now(); const cap = fpsCap();
+  if (cap && lastFrameT && now - lastFrameT < 1000 / cap - 4) return;          // обмеження кадрів — менше гріється
+  const dt = Math.min(0.1, Math.max(0, (now - (lastFrameT || now)) / 1000)); lastFrameT = now; const t0w = performance.now();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (!st || !biomes || !gridArr || !RV.map) { ctx.fillStyle = OUTSIDE; ctx.fillRect(0, 0, innerWidth, innerHeight); return; }
   // плавність не залежить від частоти екрана (60/90/120 Гц)
@@ -740,18 +742,19 @@ function draw(ts) {
   for (const id in renderU) { const r = renderU[id]; const dx = r.tx - r.x, dy = r.ty - r.y; r.x += dx * k; r.y += dy * k; if (Math.hypot(dx, dy) > 0.04) r.ang = lerpAng(r.ang, Math.atan2(dy, dx), ka); if (r.swing > 0) r.swing -= dt; if (r.healT > 0) r.healT -= dt; }
   for (const id in renderM) { const r = renderM[id]; r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; if (r.swing > 0) r.swing -= dt; }
   darkness += ((st.night ? 0.28 : 0) - darkness) * Math.min(1, dt * 1.8); rain += ((st.weather === 'rain' ? 1 : 0) - rain) * Math.min(1, dt * 1.8);
-  qualityTick(dt, now); stepZoomAnim(dt);
+  stepZoomAnim(dt);
   drawWorldBG(now, mode === 'multi');          // місцевість+територія+туман — готове полотно, копіюється 1:1
   if (darkness > 0.01) { ctx.fillStyle = `rgba(14,22,60,${darkness * 1.5})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }   // ніч
   ctx.save(); ctx.translate(camX, camY);
-  drawBuildGrid(); drawRiverLife(now); drawMines(); drawGifts(now); drawBuildings(); drawMobs(); drawUnits(); drawFound(now); drawLabels(); drawProjectiles(); drawEffects();
+  drawBuildGrid(); if (!lowFx()) drawRiverLife(now); drawMines(); drawGifts(now); drawBuildings(); drawMobs(); drawUnits(); drawFound(now); drawLabels(); drawProjectiles(); drawEffects();
   ctx.restore();
-  if (rain > 0.02) drawRain();
-  drawSnow(now, dt);
+  if (rain > 0.02 && !lowFx()) drawRain();
+  if (!lowFx()) drawSnow(now, dt); else if (st.phase) { ctx.fillStyle = 'rgba(220,232,255,.06)'; ctx.fillRect(0, 0, innerWidth, innerHeight); }
   if (selectMode && box && moved) { const x0 = Math.min(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), w = Math.abs(box.x1 - box.x0), h = Math.abs(box.y1 - box.y0); ctx.fillStyle = 'rgba(245,197,66,.10)'; ctx.fillRect(x0, y0, w, h); ctx.strokeStyle = '#ffdd7a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.strokeRect(x0, y0, w, h); ctx.setLineDash([]); }
   for (const e of effects) e.t += dt; effects = effects.filter(e => e.t < 0.5);
   for (const p of projectiles) p.t += dt; projectiles = projectiles.filter(p => p.t < p.dur + 0.12);
   drawMinimap(now);
+  qualityTick(performance.now() - t0w, now);
 }
 function drawBuildings() {
   const wm = wallConn(); labelQueue = [];
@@ -1017,7 +1020,7 @@ function showTutorial() {
     ['🐺 Монстри й дари', 'Вовки й розбійники біля дому, тролі біля мостів, Древній страж на Косі — розбий табір заради слави й ресурсів. Ріка викидає на береги дари — підбери будь-ким.'],
     ['📜 Завдання', 'Гільдія пропонує три завдання — бери одне, 4 хвилини на виконання. Нагорода однакова для всіх і росте з часом гри.'],
     ['❄ Зима', 'Після 20-ї хвилини — зима (видобуток −30%), на 25-й — хуртовина, на 30-й — велика стужа: Застави падають, а гільдії мерзнуть. Матч не затягнеться.'],
-    ['🏁 Уперед!', 'Меню гри ☰ (вгорі праворуч) — пауза, чат, звук і ця довідка. Клавіші: B будувати, U найм, H розвідник, T гільдія, Q вміння, A уся армія.'],
+    ['🏁 Уперед!', 'Меню гри ☰ (вгорі праворуч) — пауза, чат, звук і ця довідка. Клавіші: B будувати, U найм, H розвідник, T гільдія, Q вміння, A уся армія, 0 — воїни поза групами.'],
   ];
   let i = 0;
   function render() {
@@ -1068,6 +1071,7 @@ function setupHotkeys() {
     else if (k === ' ') { e.preventDefault(); centerOnGuild(); }
     else if (k === '+' || k === '=') snapZoom(null, null, 1);
     else if (k === '-' || k === '_') snapZoom(null, null, -1);
+    else if (k === '0' || k === '`') selectFree();
     else if ('1234'.includes(k) && k.length === 1) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); assignGroup(+k); } else selectGroupUnits(+k); }
     else return;
     syncDock();
@@ -1352,37 +1356,50 @@ function shareRoomCode() {
   if (navigator.share) navigator.share({ title: 'Чотири Імперії', text, url: location.origin }).catch(() => {}); else copyRoomCode();
 }
 
-// ================= 8.1: адаптивна якість =================
-// «Авто»: якщо кадри повільні (> ~35 мс у середньому), знижуємо роздільність полотна 2 → 1.5 → 1.
-const QUAL = { mode: 'auto', cap: 2, ema: 16, coolT: 0 };
-function qualityTick(dt, now) {
+// ================= 9.0.1: якість і нагрів телефона =================
+// Телефон грівся, бо кадр малювався 60–120 разів/с у повній роздільності (DPR 3).
+// Сервер шле стан ~8 разів/с, тож 30 кадрів/с досить для плавності.
+// «Авто»: телефон — 30 кадрів/с і роздільність до 1.5×; ПК — без обмежень.
+// «Економ»: 20 кадрів/с, роздільність 1×, без снігу, дощу й дрібниць на ріці.
+// «Висока»: без обмежень. Автоякість міряє ЧАС МАЛЮВАННЯ кадру, а не інтервал між кадрами.
+const IS_TOUCH = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+const QUAL = { mode: 'auto', cap: IS_TOUCH ? 1.5 : 2, ema: 6, coolT: 0 };
+function fpsCap() { return QUAL.mode === 'high' ? 0 : QUAL.mode === 'eco' ? 20 : (IS_TOUCH ? 30 : 0); }
+function qualityTick(workMs, now) {
   if (QUAL.mode !== 'auto' || document.hidden) return;
   if (!QUAL.coolT) QUAL.coolT = now + 4000;                    // перші секунди — прогрів кешу, не міряємо
-  if (now < QUAL.coolT) { QUAL.ema = 16; return; }
-  QUAL.ema += (Math.min(100, dt * 1000) - QUAL.ema) * 0.04;
-  if (QUAL.ema > 30 && QUAL.cap > 1) { QUAL.cap = QUAL.cap > 1.5 ? 1.5 : 1; QUAL.coolT = now + 3000; QUAL.ema = 16; resize(); }
+  if (now < QUAL.coolT) { QUAL.ema = 6; return; }
+  QUAL.ema += (Math.min(60, workMs) - QUAL.ema) * 0.05;
+  if (QUAL.ema > 14 && QUAL.cap > 1) { QUAL.cap = QUAL.cap > 1.5 ? 1.5 : 1; QUAL.coolT = now + 3000; QUAL.ema = 6; resize(); }
 }
+function lowFx() { return QUAL.mode === 'eco'; }
 const QUAL_LABEL = { auto: 'Авто', high: 'Висока', eco: 'Економ' };
-function cycleQuality() { QUAL.mode = QUAL.mode === 'auto' ? 'eco' : QUAL.mode === 'eco' ? 'high' : 'auto'; QUAL.cap = 2; QUAL.coolT = 0; resize(); savePrefs(); syncGameMenu(); }
+function cycleQuality() { QUAL.mode = QUAL.mode === 'auto' ? 'eco' : QUAL.mode === 'eco' ? 'high' : 'auto'; QUAL.cap = IS_TOUCH ? 1.5 : 2; QUAL.coolT = 0; resize(); savePrefs(); syncGameMenu(); banner('⚡ Якість: ' + QUAL_LABEL[QUAL.mode] + (fpsCap() ? ' · ' + fpsCap() + ' кадрів/с' : '')); }
 
 // ================= 8.1: загони (замість окремого меню наказів) =================
 // Внизу завжди є «Усі» і групи 1–4. Тап — обрати. Повторний тап — камера до загону.
 // Порожня група + обрані воїни → тап записує їх у групу.
 let squadAssign = false, squadSig = '';
 function selectArmy() { const ids = armyIds(); if (!ids.length) { banner('Армії ще немає — найми воїнів («Найм»)'); return; } sel.units = new Set(ids); sel.building = null; sel.scout = false; sel.diplo = null; squadAssign = false; sfx('select'); ctxSig = ''; refreshCtx(); }
+function freeIds() { const inG = new Set(); for (const n of [1, 2, 3, 4]) for (const id of groups[n]) inG.add(id); return new Set(armyIds().filter(id => !inG.has(id))); }
+function selectFree() { const fr = freeIds(); if (!fr.size) { banner('Усі воїни вже в групах'); return; } sel.units = fr; sel.building = null; sel.scout = false; banner('🆓 Обрано ' + fr.size + ' воїнів поза групами — тапни карту'); sfx('select'); ctxSig = ''; refreshCtx(); renderSquads(true); }
 function sameSet(a, b) { if (a.size !== b.size || !a.size) return false; for (const x of a) if (!b.has(x)) return false; return true; }
 function focusUnits(ids) { const us = st.units.filter(u => ids.has(u.i)); if (!us.length) return; const x = us.reduce((s, u) => s + u.x, 0) / us.length, y = us.reduce((s, u) => s + u.y, 0) / us.length; camX = innerWidth / 2 - (x * CELL + CELL / 2); camY = innerHeight / 2 - (y * CELL + CELL / 2); }
 function renderSquads(force) {
   const bar = document.getElementById('squadbar'); if (!bar || !st || !st.me) return;
   pruneGroups(); const army = armyIds(); const all = new Set(army); const hasSel = sel.units.size > 0 && !sel.scout && !sel.diplo;
   if (!hasSel) squadAssign = false;
-  const sig = [army.length, [1, 2, 3, 4].map(n => groups[n].size).join(','), [...sel.units].join(','), squadAssign, sel.scout, sel.diplo].join('|');
+  const sig = [army.join(','), [1, 2, 3, 4].map(n => [...groups[n]].join('.')).join(','), [...sel.units].join(','), squadAssign, sel.scout, sel.diplo].join('|');
   if (!force && sig === squadSig) return; squadSig = sig;
   bar.classList.toggle('hidden', !army.length);
   if (!army.length) return;
   let h = `<button class="sq all${hasSel && sameSet(sel.units, all) ? ' on' : ''}" data-sq="all"><b>👥</b>Усі<i>${army.length}</i></button>`;
+  const free = freeIds(), anyGroup = [1, 2, 3, 4].some(n => groups[n].size);
+  if (anyGroup && free.size && !squadAssign) h += `<button class="sq free${hasSel && sameSet(sel.units, free) ? ' on' : ''}" data-sq="free" title="Усі воїни поза групами (клавіша 0)">Вільні<i>${free.size}</i></button>`;
+  const firstEmpty = [1, 2, 3, 4].find(n => !groups[n].size);
   for (const n of [1, 2, 3, 4]) {
     const g = groups[n], on = hasSel && sameSet(sel.units, g);
+    if (!squadAssign && !g.size && n !== firstEmpty) continue;      // порожні групи — лише одна, наступна вільна: менше тісноти
     if (squadAssign) h += `<button class="sq save" data-sq="${n}"><b>💾</b>${n}<i>${g.size || ''}</i></button>`;
     else if (g.size) h += `<button class="sq${on ? ' on' : ''}" data-sq="${n}"><b>${n}</b><i>${g.size}</i></button>`;
     else h += `<button class="sq empty${hasSel ? ' add' : ''}" data-sq="${n}"><b>${hasSel ? '＋' : n}</b>${hasSel ? n : ''}</button>`;
@@ -1391,6 +1408,7 @@ function renderSquads(force) {
   bar.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => {
     const k = b.dataset.sq;
     if (k === 'all') { if (hasSel && sameSet(sel.units, all)) focusUnits(all); else selectArmy(); return; }
+    if (k === 'free') { const fr = freeIds(); if (hasSel && sameSet(sel.units, fr)) focusUnits(fr); else selectFree(); return; }
     const n = +k, g = groups[n];
     if (squadAssign || (!g.size && hasSel)) { assignGroup(n); squadAssign = false; ctxSig = ''; refreshCtx(); renderSquads(true); return; }
     if (!g.size) { banner('Група ' + n + ' порожня: обери воїнів і тапни тут, щоб записати'); return; }

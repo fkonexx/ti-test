@@ -65,7 +65,7 @@ function buildTerrainBase(biomesArr, w, h, tr) {
         }
         // пісок біля води
         let nearW = false; for (let dy = -1; dy <= 1 && !nearW; dy++) for (let dx = -1; dx <= 1; dx++) { const c2 = tc + dx, r2 = trr + dy; if (c2 >= 0 && c2 < w && r2 >= 0 && r2 < h && tr[r2 * w + c2] === 1) { nearW = true; break; } }
-        if (nearW) B = [Math.round(B[0] * 0.45 + 196 * 0.55), Math.round(B[1] * 0.45 + 176 * 0.55), Math.round(B[2] * 0.45 + 120 * 0.55)];
+        if (nearW && false) B = B;
       }
       const tone = 0.84 + 0.26 * fbm(cx * 0.32, cy * 0.32, 3);         // плями
       const hill = 0.92 + 0.14 * vnoise(cx * 0.07, cy * 0.07, 9);      // великі пагорби
@@ -137,10 +137,86 @@ function stampsFor(p) {
 function paintTerrain(g, map, c0, r0, c1, r1, p) {
   g.imageSmoothingEnabled = true; try { g.imageSmoothingQuality = 'high'; } catch (e) {}
   g.drawImage(map.base, c0 * TEX, r0 * TEX, (c1 - c0) * TEX, (r1 - r0) * TEX, 0, 0, (c1 - c0) * p, (r1 - r0) * p);
-  if (p < 12) return;
+  if (p < 12) { if (map.terr) paintWater(g, map, c0, r0, c1, r1, p); return; }
   const st8 = stampsFor(p);
   for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { if (map.terr && (map.terr[r * map.W + c] === 1 || map.terr[r * map.W + c] === 2)) continue; const b = map.biomes[r * map.W + c]; const set = st8[b]; if (set) g.drawImage(set[(hh(c, r, 99) * STAMP_N) | 0], (c - c0) * p, (r - r0) * p); }
-  if (map.terr && p >= 16) for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { if (map.terr[r * map.W + c] !== 2) continue; const up = r > 0 && map.terr[(r - 1) * map.W + c] !== 2, dn = r < map.H - 1 && map.terr[(r + 1) * map.W + c] !== 2; g.fillStyle = '#4a3320'; if (up) g.fillRect((c - c0) * p, (r - r0) * p, p, Math.max(2, p * 0.12)); if (dn) g.fillRect((c - c0) * p, (r - r0 + 1) * p - Math.max(2, p * 0.12), p, Math.max(2, p * 0.12)); if ((c + r) % 3 === 0 && (up || dn)) { g.fillStyle = '#2e1f12'; g.fillRect((c - c0) * p + p * 0.4, (r - r0) * p + (up ? 0 : p * 0.8), p * 0.2, p * 0.2); } }
+  if (map.terr) paintWater(g, map, c0, r0, c1, r1, p);
+}
+
+
+// ---------- 9.0.1: вода в повній роздільності ----------
+// Береги рахуються попіксельно (білінійно по клітинках + дрібний шум), колір — за глибиною,
+// брижі вздовж течії, піна біля берега. Мости — вектором: дошки, поручні, стовпчики.
+function prepWater(map) {
+  if (!map.terr || map.wv) return; const W2 = map.W, H2 = map.H, t = map.terr;
+  map.wv = new Float32Array(W2 * H2); map.dep = new Float32Array(W2 * H2);
+  const q = []; const D = new Int16Array(W2 * H2).fill(-1);
+  for (let i = 0; i < W2 * H2; i++) { const w = t[i] === 1 || t[i] === 2; map.wv[i] = w ? 1 : 0; if (!w) { D[i] = 0; q.push(i); } }
+  for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W2, y = (i / W2) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = x + dx, r = y + dy; if (c < 0 || c >= W2 || r < 0 || r >= H2) continue; const j = r * W2 + c; if (D[j] < 0) { D[j] = D[i] + 1; q.push(j); } } }
+  for (let i = 0; i < W2 * H2; i++) map.dep[i] = Math.min(4, Math.max(0, D[i]));
+  map.wnear = new Uint8Array(W2 * H2);                       // клітинки, де взагалі може бути вода (сама або сусідня)
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { let n = 0; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) { const c = x + dx, r = y + dy; if (c >= 0 && c < W2 && r >= 0 && r < H2 && map.wv[r * W2 + c] > 0) { n = 1; break; } } map.wnear[y * W2 + x] = n; }
+}
+function paintWater(g, map, c0, r0, c1, r1, p) {
+  prepWater(map); const W2 = map.W, H2 = map.H, t = map.terr;
+  let any = false; for (let r = Math.max(0, r0 - 1); r < Math.min(H2, r1 + 1) && !any; r++) for (let c = Math.max(0, c0 - 1); c < Math.min(W2, c1 + 1); c++) if (t[r * W2 + c] === 1 || t[r * W2 + c] === 2) { any = true; break; }
+  if (!any) return;
+  const pf = p, P = p > 36 ? p / 2 : p;                     // на великому зумі вода рахується вдвічі грубіше й розтягується — непомітно, а вдвічі-вчетверо швидше
+  p = P; const w = Math.ceil((c1 - c0) * p), h = Math.ceil((r1 - r0) * p);
+  const cv = paintWater._cv || (paintWater._cv = document.createElement('canvas'));
+  if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
+  const cx2 = cv.getContext('2d'); const img = cx2.createImageData(w, h), d = img.data;
+  const at = (a, c, r) => a[Math.max(0, Math.min(H2 - 1, r)) * W2 + Math.max(0, Math.min(W2 - 1, c))];
+  const bil = (a, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0; return at(a, x0, y0) * (1 - ax) * (1 - ay) + at(a, x0 + 1, y0) * ax * (1 - ay) + at(a, x0, y0 + 1) * (1 - ax) * ay + at(a, x0 + 1, y0 + 1) * ax * ay; };
+  const inv = 1 / p, aa = Math.max(0.035, 1.2 / p);
+  for (let cr = r0; cr < r1; cr++) for (let cc = c0; cc < c1; cc++) {
+   if (!map.wnear[cr * W2 + cc]) continue;
+   const pyA = Math.floor((cr - r0) * p), pyB = Math.min(h, Math.floor((cr - r0 + 1) * p)), pxA = Math.floor((cc - c0) * p), pxB = Math.min(w, Math.floor((cc - c0 + 1) * p));
+   for (let py = pyA; py < pyB; py++) {
+    const fy = r0 + (py + 0.5) * inv;
+    for (let px = pxA; px < pxB; px++) {
+      const fx = c0 + (px + 0.5) * inv;
+      let v = bil(map.wv, fx - 0.5, fy - 0.5); if (v <= 0.02) continue;
+      v += (vnoise(fx * 2.4, fy * 2.4, 31) - 0.5) * 0.28 + (vnoise(fx * 7, fy * 7, 32) - 0.5) * 0.06;
+      const i4 = (py * w + px) * 4;
+      const m = Math.max(0, Math.min(1, (v - 0.5) / aa + 0.5));
+      if (m <= 0) {                                              // пляж: плавна смуга піску вздовж берега
+        const sa = Math.max(0, Math.min(1, (v - 0.12) / 0.16)); if (sa <= 0) continue;
+        const gr = (vnoise(fx * 9, fy * 9, 35) - 0.5) * 22, wet = Math.max(0, (v - 0.38) / 0.12) * 0.35;
+        d[i4] = (196 + gr) * (1 - wet) + 120 * wet; d[i4 + 1] = (178 + gr) * (1 - wet) + 112 * wet; d[i4 + 2] = (122 + gr * 0.7) * (1 - wet) + 86 * wet; d[i4 + 3] = sa * 235; continue;
+      }
+      const dep = bil(map.dep, fx - 0.5, fy - 0.5) / 3.2, k = Math.min(1, Math.max(0, dep));
+      let R = 70 + (22 - 70) * k, G = 150 + (74 - 150) * k, B = 168 + (122 - 168) * k;
+      const rip = Math.sin(fy * 6.3 + vnoise(fx * 2.1, fy * 0.9, 33) * 9 + fx * 1.7);   // брижі вздовж течії, рвані
+      const brk = vnoise(fx * 1.3, fy * 2.6, 36); const glint = rip > 0.965 && brk > 0.45 ? (rip - 0.965) * 22 * (brk - 0.45) * 2 : 0;
+      const sh = (vnoise(fx * 3.5, fy * 1.3, 34) - 0.5) * 16 + (vnoise(fx * 0.8, fy * 0.5, 37) - 0.5) * 14;
+      R += sh + glint * 55; G += sh + glint * 65; B += sh * 0.6 + glint * 60;
+      const foam = Math.max(0, 1 - Math.abs(v - 0.6) / 0.08) * (1 - k) * 0.55 * (0.6 + vnoise(fx * 4, fy * 4, 38) * 0.8);      // піна біля берега
+      R += (235 - R) * foam; G += (242 - G) * foam; B += (238 - B) * foam;
+      if (m < 1) { R = R * m + 150 * (1 - m); G = G * m + 140 * (1 - m); B = B * m + 100 * (1 - m); }
+      d[i4] = R; d[i4 + 1] = G; d[i4 + 2] = B; d[i4 + 3] = 255;
+    }
+   }
+  }
+  g.fillStyle = '#c4b27a';                                   // під водою — пісок: м'який край води лягає на берег
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const tt = t[r * W2 + c]; if (tt === 1 || tt === 2) g.fillRect((c - c0) * pf - 0.5, (r - r0) * pf - 0.5, pf + 1, pf + 1); }
+  cx2.clearRect(0, 0, w, h); cx2.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, w, h, 0, 0, (c1 - c0) * pf, (r1 - r0) * pf);
+  p = pf;
+  // мости
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+    if (t[r * W2 + c] !== 2) continue;
+    const x = (c - c0) * p, y = (r - r0) * p;
+    const up = r > 0 && t[(r - 1) * W2 + c] !== 2, dn = r < H2 - 1 && t[(r + 1) * W2 + c] !== 2;
+    g.fillStyle = '#8a6239'; g.fillRect(x, y, p + 0.5, p + 0.5);
+    const n = 3, pw = p / n;
+    for (let k2 = 0; k2 < n; k2++) { const sh2 = ((c * 7 + k2 * 13 + r * 3) % 5) * 5; g.fillStyle = `rgb(${142 + sh2},${102 + sh2},${60 + sh2 * 0.6})`; g.fillRect(x + k2 * pw + 0.6, y, pw - 1.2, p + 0.5); }
+    g.fillStyle = 'rgba(40,26,14,.55)'; for (let k2 = 0; k2 <= n; k2++) g.fillRect(x + k2 * pw - 0.5, y, 1, p + 0.5);
+    const rail = Math.max(2, p * 0.13);
+    if (up) { g.fillStyle = '#4a3320'; g.fillRect(x, y, p + 0.5, rail); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, y + rail, p + 0.5, Math.max(1, p * 0.05)); }
+    if (dn) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y + p - rail - Math.max(1, p * 0.05), p + 0.5, Math.max(1, p * 0.05)); g.fillStyle = '#4a3320'; g.fillRect(x, y + p - rail, p + 0.5, rail); }
+    if ((up || dn) && c % 2 === 0) { g.fillStyle = '#2e1f12'; const s2 = rail * 1.5; g.fillRect(x + p / 2 - s2 / 2, up ? y - s2 * 0.2 : y + p - s2 * 0.8, s2, s2); }
+  }
 }
 
 // ---------- стан рендеру гри ----------
