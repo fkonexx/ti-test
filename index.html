@@ -35,7 +35,7 @@
       <div id="authMsg" class="authmsg"></div>
       <button id="authSubmit" class="btn primary big">Увійти</button>
       <button id="guestBtn" class="btn quiet">Грати гостем · без збереження статистики</button>
-      <div class="foot"><span class="online js-online">● … онлайн</span><span class="ver js-ver">v8.0</span></div>
+      <div class="foot"><span class="online js-online">● … онлайн</span><span class="ver js-ver">v9.0</span></div>
     </div>
   </section>
 
@@ -45,7 +45,7 @@
       <header class="brand mbrand">
         <div class="emblem"><i class="sh red"></i><i class="sh blue"></i><i class="sh green"></i><i class="sh yellow"></i></div>
         <h1 class="logo">ЧОТИРИ <span>ІМПЕРІЇ</span></h1>
-        <div class="foot"><span class="online js-online">● … онлайн</span><span class="ver js-ver">v8.0</span></div>
+        <div class="foot"><span class="online js-online">● … онлайн</span><span class="ver js-ver">v9.0</span></div>
       </header>
 
       <button class="card pcard" id="profileBtn">
@@ -59,22 +59,24 @@
 
       <div class="card playcard">
         <button id="resumeGameBtn" class="btn resume big" style="display:none">↩ Повернутися до бою</button>
-        <div class="cardttl">Гра з друзями</div>
-        <button id="createBtn" class="btn primary big"><span class="bi">🏰</span>Створити кімнату</button>
-        <button id="privToggle" class="switch on" role="switch" aria-checked="true">
-          <span class="sw"><i></i></span><span class="swl" id="privLabel">Відкрита кімната — видно у списку</span>
-        </button>
-        <div class="joinrow">
-          <input id="codeInput" maxlength="6" placeholder="КОД" autocapitalize="characters" autocomplete="off" />
-          <button id="joinBtn" class="btn second">Увійти</button>
+        <button id="quickBtn" class="btn primary huge"><span class="bi">⚔</span><span class="bt">Швидка гра<small>знайдемо суперників або відкриємо кімнату</small></span></button>
+        <button id="friendsBtn" class="btn second big"><span class="bi">👥</span>Грати з другом</button>
+        <div id="friendsBox" class="friends hidden">
+          <button id="createBtn" class="btn second big"><span class="bi">🏰</span>Створити кімнату й надіслати код</button>
+          <div class="ortxt">або введи код від друга</div>
+          <div class="joinrow">
+            <input id="codeInput" maxlength="6" placeholder="КОД" autocapitalize="characters" autocomplete="off" />
+            <button id="joinBtn" class="btn primary">Увійти</button>
+          </div>
         </div>
-        <button id="roomsBtn" class="btn second big"><span class="bi">📋</span>Відкриті кімнати</button>
+        <button id="roomsBtn" class="btn quiet">📋 Усі відкриті кімнати</button>
       </div>
 
       <div class="tiles">
-        <button id="tutorialBtn" class="tile"><b>🎓</b><span>Навчання</span><small>гра з підказками</small></button>
+        <button id="tutorialBtn" class="tile"><b>🎓</b><span>Навчання</span><small>6 хв, удвічі швидше</small></button>
         <button id="testBtn" class="tile"><b>🧪</b><span>Пісочниця</span><small>усі імперії, без суперників</small></button>
         <button id="newsBtn" class="tile"><b>✨</b><span>Що нового</span><small>список змін</small><em id="newsBadge" class="badge-new hidden">NEW</em></button>
+        <button id="loreBtn" class="tile"><b>📜</b><span>Легенда</span><small>звідки чотири роди</small></button>
         <button id="menuFsBtn" class="tile"><b>⛶</b><span>Весь екран</span><small>або на головний екран</small></button>
       </div>
       <input id="nameInput" type="hidden" />
@@ -120,10 +122,7 @@
     <!-- аркуші (відкриваються над нижньою панеллю) -->
     <div id="unitMenu" class="sheet hidden"></div>
     <div id="buildMenu" class="sheet hidden"></div>
-    <div id="techPanel" class="sheet tall hidden">
-      <div class="sheethead"><b>📜 Розвиток</b><span class="pill">Жетони: <b id="tokTop">0</b> 🔧</span><button id="techClose" class="x" aria-label="Закрити">✕</button></div>
-      <div id="techList"></div>
-    </div>
+    <div id="techPanel" class="sheet tall hidden"></div>
     <div id="gameMenu" class="sheet hidden">
       <div class="sheethead"><b>☰ Меню гри</b><button class="x" data-close aria-label="Закрити">✕</button></div>
       <div class="gmgrid">
@@ -132,6 +131,7 @@
         <button id="musicBtn" class="gmb"><b>🎵</b>Музика: увімк</button>
         <button id="fsBtn" class="gmb"><b>⛶</b>Весь екран</button>
         <button id="miniBtn" class="gmb"><b>🧭</b>Мінімапа: увімк</button>
+        <button id="qualBtn" class="gmb"><b>⚡</b>Якість: Авто</button>
         <button id="helpBtn" class="gmb"><b>❓</b>Як грати</button>
       </div>
       <button id="exitBtn" class="btn danger big">🚪 Вийти в меню</button>
@@ -149,15 +149,18 @@
       <button id="homeBtn" class="rail sq" title="До гільдії (Пробіл)" aria-label="До гільдії">🏛</button>
     </div>
 
+    <!-- загони: «Усі» + групи 1–4 (завжди під рукою) -->
+    <div id="squadbar" class="hidden"></div>
+    <button id="abilityBtn" class="hidden" aria-label="Активне вміння (Q)"></button>
+    <div id="tutGuide" class="hidden"></div>
     <div id="ctxbar" class="hidden"></div>
 
     <!-- нижня панель -->
     <nav id="controls">
       <button id="buildBtn" class="dock"><b>🏗</b><span>Будувати</span></button>
       <button id="armyBtn" class="dock"><b>⚔</b><span>Найм</span><em id="armyBadge" class="cnt">0/0</em></button>
-      <button id="attackBtn" class="dock"><b>🎯</b><span>Накази</span></button>
-      <button id="scoutBtn" class="dock"><b>🦸</b><span>Герої</span></button>
-      <button id="techBtn" class="dock"><b>📜</b><span>Розвиток</span><em id="techBadge" class="cnt dot hidden"></em></button>
+      <button id="scoutBtn" class="dock"><b>🔭</b><span>Розвідник</span></button>
+      <button id="techBtn" class="dock"><b>🏛</b><span>Гільдія</span><em id="techBadge" class="cnt dot hidden"></em></button>
     </nav>
 
     <div id="tutOverlay" class="hidden"></div>
@@ -172,6 +175,23 @@
       <button class="pclose" id="newsClose" aria-label="Закрити">✕</button>
       <div class="modalhead">✨ Що нового</div>
       <div id="newsList" class="newslist"></div>
+    </div>
+  </div>
+  <div id="loreOverlay" class="modal hidden">
+    <div class="card modalcard lorecard">
+      <button class="pclose" id="loreClose" aria-label="Закрити">✕</button>
+      <div class="modalhead">📜 Легенда долини Злати</div>
+      <p>Коли впала Стара Корона, її печатку розбили на чотири частини. Кожну взяв один із родів-спадкоємців — <b class="c-red">Багряні</b>, <b class="c-blue">Сині</b>, <b class="c-green">Зелені</b> та <b class="c-yellow">Золоті</b>. Вони заснували гільдії в долині Злати-ріки. Гільдія — серце роду: що більше слави вона здобуває, то сильніша її печатка.</p>
+      <p>Злата тече через усю долину й приносить на береги дари з верхів’їв: колоди, руду, зерно, а часом і золото. Посеред ріки лежить Золота коса. Її стереже Древній страж, а під двома бічними мостами тролі беруть мито кров’ю.</p>
+      <p>Кожна зима в долині довша за попередню. Хто не об’єднає печатку до великої стужі, той замерзне разом зі своєю гільдією. Тому роди не можуть чекати вічно.</p>
+    </div>
+  </div>
+  <div id="tutOffer" class="modal hidden">
+    <div class="card modalcard offercard">
+      <div class="modalhead">🎓 Ласкаво просимо!</div>
+      <p>Пройди коротке навчання — 6 хвилин, гра йде вдвічі швидше. Покажемо мости, перки, Заставу й облогу.</p>
+      <button id="tutYes" class="btn primary big">Пройти навчання</button>
+      <button id="tutNo" class="btn quiet">Пропустити — я розберуся</button>
     </div>
   </div>
   <div id="viewOverlay" class="modal hidden">
