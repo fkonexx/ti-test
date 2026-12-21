@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ — Balance v2 — сервер
+//  ЧОТИРИ ІМПЕРІЇ 8.0 — сервер
 // ============================================================
 const express = require('express');
 const http = require('http');
@@ -9,11 +9,12 @@ const bcrypt = require('bcryptjs');
 const db = require('./db');
 
 const app = express();
-app.use(express.static(__dirname));
+// кеш: картинки/музика — тиждень, код і сторінка — завжди перевіряти свіжість
+app.use(express.static(__dirname, { setHeaders(res, p) { if (/[\\/](assets|music)[\\/]/.test(p)) res.setHeader('Cache-Control', 'public, max-age=604800'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/health', (req, res) => res.send('ok'));
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { perMessageDeflate: { threshold: 1024 } });   // стиснення стану гри
 
 // ---- глобальні константи ----
 const W = 130, H = 130;
@@ -91,7 +92,28 @@ function newRoomCode() { let c; do { c = makeCode(); } while (rooms[c]); return 
 function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
 function cheb(ax, ay, bx, by) { return Math.max(Math.abs(ax - bx), Math.abs(ay - by)); }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-function playerOf(s, i) { return s.players.find(p => p.index === i); }
+function playerOf(s, i) { const pm = s._pm || (s._pm = []); const c = pm[i]; if (c && c.index === i) return c; const p = s.players.find(q => q.index === i); pm[i] = p; return p; }
+
+// ---- просторова сітка (8.0): пошук сусідів лише в найближчих комірках замість перебору всіх ----
+const GCELL = 4, GW = Math.ceil(W / GCELL), GH = Math.ceil(H / GCELL);
+function gcellOf(x, y) { return clamp((y / GCELL) | 0, 0, GH - 1) * GW + clamp((x / GCELL) | 0, 0, GW - 1); }
+function buildGrids(s) {
+  const ug = s._ug || (s._ug = Array.from({ length: GW * GH }, () => []));
+  const bg = s._bg || (s._bg = Array.from({ length: GW * GH }, () => []));
+  for (const a of ug) a.length = 0; for (const a of bg) a.length = 0;
+  const cmds = s._cmds || (s._cmds = []); cmds.length = 0;
+  for (const u of s.units) { if (u.hp <= 0) continue; ug[gcellOf(u.x, u.y)].push(u); if (u.type === 'commander') cmds.push(u); }
+  for (const b of s.buildings) { if (b.hp <= 0) continue; bg[gcellOf(b.cx, b.cy)].push(b); }
+  s._gok = true;
+}
+// перебір об'єктів у квадраті радіуса r (+1 запас на рух протягом тіку)
+function eachNear(s, grid, list, x, y, r, fn) {
+  if (!s._gok) { for (const o of list) fn(o); return; }
+  const g = grid === 'u' ? s._ug : s._bg; const rr = r + 1;
+  const c0 = clamp(((x - rr) / GCELL) | 0, 0, GW - 1), c1 = clamp(((x + rr) / GCELL) | 0, 0, GW - 1);
+  const r0 = clamp(((y - rr) / GCELL) | 0, 0, GH - 1), r1 = clamp(((y + rr) / GCELL) | 0, 0, GH - 1);
+  for (let gy = r0; gy <= r1; gy++) for (let gx = c0; gx <= c1; gx++) { const a = g[gy * GW + gx]; for (let k = 0; k < a.length; k++) fn(a[k]); }
+}
 
 // ---- випадкові стартові позиції ----
 function genSpawns(n) {
@@ -205,10 +227,10 @@ function hasCommander(s, o) { if (s.units.some(u => u.owner === o && u.type === 
 function flagCount(s, o) { let n = 0; for (const b of s.buildings) if (b.owner === o && b.type === 'flag' && b.hp > 0) n++; const p = playerOf(s, o); return n + (p ? p.flagsOwned : 0); }
 function mineCount(s, o) { let n = 0; for (const b of s.buildings) if (b.owner === o && b.type === 'landmine') n++; return n; }
 function isNight(s) { return (s.t % DAY_CYCLE) >= DAY_LEN; }
-function hasCommanderNear(s, o, x, y) { for (const u of s.units) if (u.owner === o && u.type === 'commander' && u.hp > 0 && dist(x, y, u.x, u.y) <= UNIT.commander.aura) return true; return false; }
+function hasCommanderNear(s, o, x, y) { for (const u of (s._gok ? s._cmds : s.units)) if (u.owner === o && u.type === 'commander' && u.hp > 0 && dist(x, y, u.x, u.y) <= UNIT.commander.aura) return true; return false; }
 
-function nearestEnemyUnit(s, o, x, y, maxR, incScouts) { let best = null, bd = maxR; for (const u of s.units) { if (u.owner === o || u.hp <= 0 || u.diplo || (u.scout && !incScouts) || truceBetween(s, o, u.owner)) continue; const d = dist(x, y, u.x, u.y); if (d <= bd) { bd = d; best = { ref: u, x: u.x, y: u.y, dist: d, isB: false }; } } return best; }
-function nearestEnemyBuilding(s, o, x, y, maxR) { let best = null, bd = maxR; for (const b of s.buildings) { if (b.owner === o || b.hp <= 0 || b.type === 'landmine' || truceBetween(s, o, b.owner)) continue; const d = dist(x, y, b.cx, b.cy); if (d <= bd) { bd = d; best = { ref: b, x: b.cx, y: b.cy, dist: d, isB: true }; } } return best; }
+function nearestEnemyUnit(s, o, x, y, maxR, incScouts) { let best = null, bd = maxR; eachNear(s, 'u', s.units, x, y, maxR, u => { if (u.owner === o || u.hp <= 0 || u.diplo || (u.scout && !incScouts) || truceBetween(s, o, u.owner)) return; const d = dist(x, y, u.x, u.y); if (d <= bd) { bd = d; best = { ref: u, x: u.x, y: u.y, dist: d, isB: false }; } }); return best; }
+function nearestEnemyBuilding(s, o, x, y, maxR) { let best = null, bd = maxR; eachNear(s, 'b', s.buildings, x, y, maxR, b => { if (b.owner === o || b.hp <= 0 || b.type === 'landmine' || truceBetween(s, o, b.owner)) return; const d = dist(x, y, b.cx, b.cy); if (d <= bd) { bd = d; best = { ref: b, x: b.cx, y: b.cy, dist: d, isB: true }; } }); return best; }
 function nearestEnemyAny(s, o, x, y, maxR, incScouts) { const u = nearestEnemyUnit(s, o, x, y, maxR, incScouts); const b = nearestEnemyBuilding(s, o, x, y, maxR); if (u && b) return u.dist <= b.dist ? u : b; return u || b; }
 
 function credit(s, atk, isB) { const p = playerOf(s, atk); if (!p) return; if (isB) p.stats.razed++; else p.stats.kills++; }
@@ -217,7 +239,7 @@ function applyDamage(s, atk, tgt, dmg, splash, splashPct) {
   const px = tgt.x, py = tgt.y; const was = tgt.ref.hp > 0;
   tgt.ref.hp -= dmg; if (tgt.isB) tgt.ref.lastHit = s.t; else tgt.ref.lastHit = s.t;
   if (was && tgt.ref.hp <= 0) credit(s, atk, tgt.isB);
-  if (splash > 0) { const sd = dmg * (splashPct || 0.6); for (const u of s.units) { if (u.owner === atk || u.hp <= 0 || u.scout || u.diplo || u === tgt.ref) continue; if (dist(px, py, u.x, u.y) <= splash) { const w = u.hp > 0; u.hp -= sd; u.lastHit = s.t; if (w && u.hp <= 0) credit(s, atk, false); } } }
+  if (splash > 0) { const sd = dmg * (splashPct || 0.6); eachNear(s, 'u', s.units, px, py, splash, u => { if (u.owner === atk || u.hp <= 0 || u.scout || u.diplo || u === tgt.ref) return; if (dist(px, py, u.x, u.y) <= splash) { const w = u.hp > 0; u.hp -= sd; u.lastHit = s.t; if (w && u.hp <= 0) credit(s, atk, false); } }); }
 }
 
 function newKey() { return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6); }
@@ -268,6 +290,7 @@ function step(room) {
   // пасивний ремонт споруд
   for (const b of s.buildings) { if (b.type === 'landmine' || b.hp <= 0) continue; if (b.hp < b.maxHp && s.t - b.lastHit >= REPAIR_DELAY) b.hp = Math.min(b.maxHp, b.hp + REPAIR_PER_SEC * DT); }
 
+  buildGrids(s);   // 8.0: просторова сітка для пошуку цілей/сусідів у цьому тіку
   // мапа стін для колізій
   const wallCell = new Map();
   for (const b of s.buildings) if (b.type === 'wall' && b.hp > 0) wallCell.set(b.cy * W + b.cx, b.owner);
@@ -283,7 +306,7 @@ function step(room) {
       if (b.type !== 'landmine') continue;
       if (!b.armed) { b.arm -= DT; if (b.arm <= 0) b.armed = true; continue; }
       let direct = null, dd = MINE.trigger;
-      for (const u of s.units) { if (u.owner === b.owner || u.hp <= 0 || u.scout || u.diplo) continue; const d = dist(b.cx, b.cy, u.x, u.y); if (d <= dd) { dd = d; direct = u; } }
+      eachNear(s, 'u', s.units, b.cx, b.cy, MINE.trigger, u => { if (u.owner === b.owner || u.hp <= 0 || u.scout || u.diplo) return; const d = dist(b.cx, b.cy, u.x, u.y); if (d <= dd) { dd = d; direct = u; } });
       if (direct) {
         if (MINE_LETHAL.has(direct.type)) { const w = direct.hp > 0; direct.hp = 0; if (w) credit(s, b.owner, false); }
         else { const w = direct.hp > 0; direct.hp -= MINE.heavy; direct.lastHit = s.t; if (w && direct.hp <= 0) credit(s, b.owner, false); }
@@ -342,6 +365,7 @@ function step(room) {
   }
   separate(s);
 
+  s._gok = false;
   // прибирання мертвих
   const kept = [];
   for (const u of s.units) { if (u.hp > 0) { kept.push(u); continue; } if (u.scout) { const p = playerOf(s, u.owner); if (p) p.scoutRespawn = SCOUT_RESPAWN; } else { const p = playerOf(s, u.owner); if (p) p.stats.lost++; } }
@@ -367,7 +391,7 @@ function priestHeal(s, u, p) {
   if (u._hcd === undefined) u._hcd = 0; u._hcd = Math.max(0, u._hcd - DT); if (u._hcd > 0) return;
   const battleMed = p.tech.army >= 5;
   let best = null, bd = UNIT.priest.healRange;
-  for (const o of s.units) { if (o.owner !== u.owner || o === u || o.hp <= 0 || o.scout) continue; if (o.type === 'priest' || o.type === 'commander') continue; if (o.hp >= o.maxHp) continue; const d = dist(u.x, u.y, o.x, o.y); if (d <= bd) { bd = d; best = o; } }
+  eachNear(s, 'u', s.units, u.x, u.y, bd, o => { if (o.owner !== u.owner || o === u || o.hp <= 0 || o.scout) return; if (o.type === 'priest' || o.type === 'commander') return; if (o.hp >= o.maxHp) return; const d = dist(u.x, u.y, o.x, o.y); if (d <= bd) { bd = d; best = o; } });
   if (!best) return;
   const inCombat = (s.t - best.lastHit < 4) || (s.t - best.lastAtk < 4);
   if (!battleMed && inCombat) return;               // без бойової медицини — тільки поза боєм
@@ -378,17 +402,17 @@ function avoidSteer(s, u, vx, vy) {
   // обхід союзних юнітів попереду: додаємо перпендикулярну складову (звертаємо вбік, а не штовхаємо)
   const LOOK = 2.2; const px = -vy, py = vx;            // перпендикуляр до напрямку руху
   let sx = 0, sy = 0, hit = false;
-  for (const o of s.units) {
-    if (o === u || o.owner !== u.owner || o.scout || o.hp <= 0) continue;
+  eachNear(s, 'u', s.units, u.x, u.y, LOOK, o => {
+    if (o === u || o.owner !== u.owner || o.scout || o.hp <= 0) return;
     const dx = o.x - u.x, dy = o.y - u.y, d = Math.hypot(dx, dy);
-    if (d > LOOK || d < 0.0001) continue;
-    if (dx * vx + dy * vy <= 0.1) continue;             // лише ті, хто попереду
+    if (d > LOOK || d < 0.0001) return;
+    if (dx * vx + dy * vy <= 0.1) return;             // лише ті, хто попереду
     hit = true; const w = (LOOK - d) / LOOK;            // 0..1, більше чим ближче
     let side = dx * px + dy * py;                       // з якого боку перешкода
     let sgn = side >= 0 ? -1 : 1;                        // звертаємо в протилежний бік
     if (Math.abs(side) < 0.05) sgn = (u.id % 2 === 0) ? 1 : -1;   // точно по лінії — детермінований бік
     sx += px * sgn * w; sy += py * sgn * w;
-  }
+  });
   if (!hit) return [vx, vy];
   let nx = vx + sx * 1.8, ny = vy + sy * 1.8; const m = Math.hypot(nx, ny);
   if (m < 0.0001) return [vx, vy];
@@ -407,8 +431,11 @@ function moveUnit(s, u, dest, speed, wallCell) {
 }
 function separate(s) {
   const arr = s.units.filter(u => !u.scout && !u.diplo && u.hp > 0);
-  for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
-    const a = arr[i], b = arr[j]; if (a.owner !== b.owner) continue;
+  const pairs = [];
+  if (s._gok) { for (const a of arr) eachNear(s, 'u', s.units, a.x, a.y, SEP, b => { if (b.id > a.id && !b.scout && !b.diplo && b.hp > 0 && b.owner === a.owner) pairs.push(a, b); }); }
+  else for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) if (arr[i].owner === arr[j].owner) pairs.push(arr[i], arr[j]);
+  for (let k = 0; k < pairs.length; k += 2) {
+    const a = pairs[k], b = pairs[k + 1];
     let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
     if (d < SEP && d > 0.0001) { const push = (SEP - d) * 0.25; dx /= d; dy /= d; a.x = clamp(a.x - dx * push, 0, W - 1); a.y = clamp(a.y - dy * push, 0, H - 1); b.x = clamp(b.x + dx * push, 0, W - 1); b.y = clamp(b.y + dy * push, 0, H - 1); }
     else if (d <= 0.0001) { a.x = clamp(a.x - 0.05, 0, W - 1); b.x = clamp(b.x + 0.05, 0, W - 1); }
@@ -416,7 +443,7 @@ function separate(s) {
 }
 
 function visibleCells(s, o) {
-  const vis = new Uint8Array(W * H); const night = isNight(s) ? 0.62 : 1;
+  const vb = s._vis || (s._vis = []); const vis = vb[o] || (vb[o] = new Uint8Array(W * H)); vis.fill(0); const night = isNight(s) ? 0.62 : 1;
   const mark = (cx, cy, rr) => { const r = Math.max(2, Math.round(rr * night)), r2 = r * r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r2) continue; const c = (cx | 0) + dx, rw = (cy | 0) + dy; if (c >= 0 && c < W && rw >= 0 && rw < H) vis[rw * W + c] = 1; } };
   const p = playerOf(s, o); const scoutR = SCOUT_VISION[p.tech.scouting] || 0;
   for (const u of s.units) if (u.owner === o) mark(u.x, u.y, u.scout ? scoutR : u.diplo ? DIPLO_VISION : 4);
@@ -464,12 +491,14 @@ function serializeEntities(s, o, full, vis) {
 }
 function r2(v) { return Math.round(v * 100) / 100; }
 function roundRes(r) { const o = {}; for (const k in r) o[k] = Math.floor(r[k]); return o; }
-function gridFor(s, o, full, vis) { const out = new Array(W * H); for (let i = 0; i < W * H; i++) { const g = s.grid[i]; out[i] = full ? g : (vis[i] ? g : (g === o ? g : -2)); } return out; }
+function gridFor(s, o, full, vis, out) { for (let i = 0; i < W * H; i++) { const g = s.grid[i]; out[i] = full ? g : (vis[i] ? g : (g === o ? g : -2)); } return out; }
 function sendState(sock, room, o, full, key) {
   const s = room.state; const vis = full ? null : visibleCells(s, o);
-  const ent = serializeEntities(s, o, full, vis); const g = gridFor(s, o, full, vis);
+  const ent = serializeEntities(s, o, full, vis);
+  const gb = room._gbuf || (room._gbuf = {}); const pair = gb[key] || (gb[key] = [new Int8Array(W * H), new Int8Array(W * H)]);
+  const g = gridFor(s, o, full, vis, pair[0]); pair[0] = pair[1]; pair[1] = g;   // два буфери по черзі — без нових масивів щотіку
   const last = room.lastGrid[key];
-  if (!last) ent.gridFull = g; else { const diff = []; for (let i = 0; i < g.length; i++) if (g[i] !== last[i]) diff.push(i, g[i]); ent.gridDiff = diff; }
+  if (!last) ent.gridFull = Array.from(g); else { const diff = []; for (let i = 0; i < g.length; i++) if (g[i] !== last[i]) diff.push(i, g[i]); ent.gridDiff = diff; }
   room.lastGrid[key] = g; const lp = room.leavePauseUntil ? Math.max(0, Math.ceil((room.leavePauseUntil - Date.now()) / 1000)) : 0; ent.leavePause = lp; ent.paused = !!(room.paused || lp > 0); ent.pauseVotes = room.pauseVotes || 0; ent.pauseTotal = room.pauseTotal || 0; ent.iPaused = !!(room.pauseReqs && room.pauseReqs.has(sock.id)); sock.emit('state', ent);
 }
 function broadcast(room) {
@@ -848,4 +877,4 @@ function tradeResult(from, to, amt) {
 
 const PORT = process.env.PORT || 3000;
 db.init().catch(e => console.error('db init', e));
-server.listen(PORT, () => console.log('Чотири Імперії Balance v2 — сервер на порту ' + PORT));
+server.listen(PORT, () => console.log('Чотири Імперії 8.0 — сервер на порту ' + PORT));
