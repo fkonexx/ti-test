@@ -1105,7 +1105,7 @@ function serialize(s, o, full, vis) {
     if (u.scout) { units.push({ i: u.id, o: u.owner, t: 'scout', x: r2(u.x), y: r2(u.y), h: Math.round(u.hp), m: u.maxHp, s: 1 }); continue; }
     const uo = { i: u.id, o: u.owner, t: u.type, x: r2(u.x), y: r2(u.y), h: Math.round(u.hp), m: u.maxHp };
     const ud = UNIT[u.type];
-    if (ud && ud.dmg > 0 && ud.range <= 1.6 && (s.t - u.lastAtk) < 0.2) uo.ak = 1;
+    if (ud && ud.dmg > 0 && (s.t - u.lastAtk) < 0.2) uo.ak = 1;
     if (u.type === 'priest' && u._healT !== undefined && (s.t - u._healT) < 0.3) uo.he = 1;
     if (u.vet) uo.v = 1; if (u.temp) uo.tmp = 1;
     units.push(uo);

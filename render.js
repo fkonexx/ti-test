@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.2 — рендер світу
+//  ЧОТИРИ ІМПЕРІЇ 9.3 — рендер світу
 //  Місцевість (власні біоми з декором), територія, м'який туман війни,
 //  ніч, мінімапа. Карта малюється шматками (чанками) і кешується —
 //  щокадру лише кілька drawImage замість тисяч fillRect.
@@ -286,6 +286,7 @@ function initWorldRender() {
   RV.terrCv = document.createElement('canvas'); RV.terrCv.width = W; RV.terrCv.height = H; RV.terrCtx = RV.terrCv.getContext('2d'); RV.terrImg = RV.terrCtx.createImageData(W, H);
   RV.fogCv = document.createElement('canvas'); RV.fogCv.width = W; RV.fogCv.height = H; RV.fogCtx = RV.fogCv.getContext('2d'); RV.fogImg = RV.fogCtx.createImageData(W, H);
   RV.terrDirty = true; RV.layersDirty = true; RV.miniStatic = null; BG.need = true; BG.cell = 0; BG.ready = new Set(); BG.dirty = new Set();
+  RV.snowN = new Float32Array(W * H); for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) RV.snowN[r * W + c] = Math.max(0, Math.min(1, (fbm(c * 0.34, r * 0.34, 77) - 0.40) * 5));   // замети
   RV.cloudN = new Float32Array(W * H); for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) RV.cloudN[r * W + c] = Math.max(0, Math.min(1, (fbm(c * 0.13, r * 0.13, 41) - 0.3) * 2.2)) * Math.max(0, Math.min(1, (Math.min(c, r, W - 1 - c, H - 1 - r) - 1) / 10));   // «хмари» в тумані
   RV.mini = document.getElementById('minimap'); if (RV.mini) { RV.miniCtx = RV.mini.getContext('2d'); setupMinimap(); }
 }
@@ -294,12 +295,16 @@ function markWorldDirty() { RV.terrDirty = true; RV.layersDirty = true; }
 // Територія й туман — крихітні полотна W×H (1 піксель = клітинка), масштабуються з розмиттям
 const TEAM_RGB = [[255, 90, 90], [90, 140, 255], [74, 208, 122], [245, 197, 66]];
 function updateWorldLayers() {
+  const sw = st && st.phase ? [0, 0.6, 0.85, 1][st.phase] : 0; if (sw !== (RV.snow || 0)) { RV.snow = sw; RV.layersDirty = true; BG.need = true; }
   if (!RV.layersDirty || !gridArr) return; RV.layersDirty = false;
   const td = RV.terrImg.data, fd = RV.fogImg.data;
   for (let i = 0, n = W * H; i < n; i++) {
     const v = gridArr[i], j = i * 4; let o = -1, a = 0;
     if (v !== -2) { o = v; a = 52; } else if (seen[i] && mem[i] >= 0) { o = mem[i]; a = 40; }
-    if (o >= 0) { const c = TEAM_RGB[o]; td[j] = c[0]; td[j + 1] = c[1]; td[j + 2] = c[2]; td[j + 3] = a; } else td[j + 3] = 0;
+    const t4 = terr ? terr[i] : 0, sn = RV.snow && t4 !== 2 ? (t4 === 1 ? 0.16 : t4 === 4 ? 0.3 : 0.14 + 0.62 * RV.snowN[i]) * RV.snow : 0;      // узимку землю припорошує
+    if (sn && o < 0) { td[j] = 232; td[j + 1] = 239; td[j + 2] = 250; td[j + 3] = Math.min(200, sn * 255); }
+    else if (sn) { const c = TEAM_RGB[o]; td[j] = 232 * 0.62 + c[0] * 0.38; td[j + 1] = 239 * 0.62 + c[1] * 0.38; td[j + 2] = 250 * 0.62 + c[2] * 0.38; td[j + 3] = Math.min(210, sn * 235 + 25); }
+    else if (o >= 0) { const c = TEAM_RGB[o]; td[j] = c[0]; td[j + 1] = c[1]; td[j + 2] = c[2]; td[j + 3] = a; } else td[j + 3] = 0;
     // нерозвідане — суцільна темрява: ні біомів, ні ріки, ні гір. Розвідане, але зараз не видно — напівпрозоре
     const un = v === -2 && !seen[i], n = un ? RV.cloudN[i] : 0.3; fd[j] = 9 + n * 13; fd[j + 1] = 12 + n * 15; fd[j + 2] = 20 + n * 20; fd[j + 3] = v !== -2 ? 0 : un ? 255 : 140;
   }
@@ -511,10 +516,10 @@ function startMenuBackground() {
     const map = { W: mw, H: mh, biomes: bi, terr: tr, base: buildTerrainBase(bi, mw, mh, tr) }; const off = document.createElement('canvas'); off.width = mw * p; off.height = mh * p; const g = off.getContext('2d');
     paintTerrain(g, map, 0, 0, mw, mh, p);
     const things = []; camps.forEach(([fx, fy], i) => { const x = Math.round(fx * mw), y = Math.round(fy * mh), C = cols[i], f = i % 2 ? -1 : 1; things.push([C + '_guild', x, y, 3.1], [C + '_tower', x + 2.4 * f, y + 1.3, 1.9], [C + '_barn', x - 2.4 * f, y + 0.8, 2.1], [C + '_farm', x - 0.4, y + 2.6, 1.9], [C + '_flag', x + 2 * f, y - 1.5, 1.6], [C + '_sword', x + 3.4 * f, y + 2.6, 1.25], [C + '_archer', x + 2.5 * f, y + 3.2, 1.2], [C + '_spear', x + 4.3 * f, y + 3, 1.1]); });
-    things.sort((a, b) => a[2] - b[2]); let left = things.length; const ims = things.map(([n]) => { const im = new Image(); im.onload = im.onerror = () => { if (--left === 0) done(); }; im.src = 'assets/' + n + '.webp'; return im; });
+    things.sort((a, b) => a[2] - b[2]); let left = things.length; const ims = things.map(([n]) => { const im = new Image(); im.onload = im.onerror = () => { if (--left === 0) done(); }; im.src = 'assets/' + n + '.webp?v=' + SPV; return im; });
     const done = () => {
       if (key !== k) return;
-      things.forEach(([n, x, y, z], i) => { const im = ims[i]; if (!im.naturalWidth) return; const h = z * p, w = h * im.naturalWidth / im.naturalHeight, X = (x + 0.5) * p, Y = (y + 0.5) * p; g.fillStyle = 'rgba(0,0,0,.34)'; g.beginPath(); g.ellipse(X + p * 0.12, Y + h * 0.3, w * 0.46, h * 0.16, 0, 0, 7); g.fill(); g.drawImage(im, X - w / 2, Y - h * 0.62, w, h); });
+      things.forEach(([n, x, y, z], i) => { const im = ims[i]; if (!im.naturalWidth) return; const h = z * p, w = h * im.naturalWidth / im.naturalHeight, X = (x + 0.5) * p, Y = (y + 0.5) * p; g.drawImage(im, X - w / 2, Y - h * 0.62, w, h); });
       cv.width = off.width; cv.height = off.height; cv.style.width = mw * css + 'px'; cv.style.height = mh * css + 'px'; cv.getContext('2d').drawImage(off, 0, 0); off.width = 0; document.body.classList.add('bgready');
     };
   };

@@ -1,8 +1,8 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.2 — клієнт (логіка, інтерфейс, мережа)
+//  ЧОТИРИ ІМПЕРІЇ 9.3 — клієнт (логіка, інтерфейс, мережа)
 //  Рендер світу (біоми, туман, мінімапа) — у render.js
 // ============================================================
-const GAME_VERSION = '9.2.0';
+const GAME_VERSION = '9.3.0';
 const socket = io();
 const me = { index: -1, color: null, host: false, id: null, debug: false };
 let gameKind = 'multi', roomPublic = true, roomsTimer = null, quickPending = false, quickTimer = null;
@@ -197,11 +197,11 @@ const RARE = { 3: '🌳', 4: '🌾', 5: '⛰', 6: '💰' };
 const CNAME = { red: 'червона', blue: 'синя', green: 'зелена', yellow: 'жовта' };
 const FLAG_RADIUS = 3;
 
-const SPRITE_NAME = { guild: 'guild', mine: 'mine', lumber: 'wood', farm: 'farm', barracks: 'barn', tower: 'tower', outpost: 'tower', cannon: 'canon', workshop: 'workshop', market: 'bazaar', drill: 'arsenal', landmine: 'explosive', flag: 'flag', sword: 'sword', archer: 'archer', mage: 'mage', assassin: 'assassin', catapult: 'catapult', ram: 'ram', spear: 'spear', priest: 'healer', commander: 'commander', scout: 'peecker' };
+const SPRITE_NAME = { guild: 'guild', mine: 'mine', lumber: 'wood', farm: 'farm', barracks: 'barn', tower: 'tower', cannon: 'canon', workshop: 'workshop', market: 'bazaar', landmine: 'explosive', flag: 'flag', sword: 'sword', archer: 'archer', mage: 'mage', assassin: 'assassin', catapult: 'catapult', ram: 'ram', spear: 'spear', priest: 'healer', commander: 'commander', scout: 'peecker' };
 // 9.1: малюнки нових споруд, монстрів і дарів. Поклади файл в assets/ — гра підхопить сама (список назв — ASSETS.md)
 const NEW_SPRITE = ['avanpost', 'outpost', 'farmstead', 'drill', 'craft', 'storage', 'wall'], MOBSPR = {}, GIFTSPR = {};
 fetch('/sprites.json').then(r => r.json()).then(list => {
-  const has = n => list.find(f => f === n + '.webp') || list.find(f => f === n + '.png'); const img = f => { const im = new Image(); im.decoding = 'async'; im.src = 'assets/' + f; return im; };
+  const has = n => list.find(f => f === n + '.webp') || list.find(f => f === n + '.png'); const img = f => { const im = new Image(); im.decoding = 'async'; im.src = 'assets/' + f + '?v=' + SPV; return im; };
   for (const c of IDX) for (const t of NEW_SPRITE) { const f = has(c + '_' + t); if (f) SPR[c][t] = img(f); }
   for (const m of ['wolf', 'bandit', 'troll', 'guardian']) { const f = has('mob_' + m); if (f) MOBSPR[m] = img(f); }
   { const f = has('neutral_avanpost'); if (f) MOBSPR.avanpost = img(f); }
@@ -209,7 +209,7 @@ fetch('/sprites.json').then(r => r.json()).then(list => {
 }).catch(() => {});
 const okImg = im => im && im.complete && im.naturalWidth ? im : null;
 const SPR = {};
-for (const color of ['red', 'blue', 'green', 'yellow']) { SPR[color] = {}; for (const t in SPRITE_NAME) { const im = new Image(); im.decoding = 'async'; im.src = 'assets/' + color + '_' + SPRITE_NAME[t] + '.webp'; SPR[color][t] = im; } }
+for (const color of ['red', 'blue', 'green', 'yellow']) { SPR[color] = {}; for (const t in SPRITE_NAME) { const im = new Image(); im.decoding = 'async'; im.src = 'assets/' + color + '_' + SPRITE_NAME[t] + '.webp?v=' + SPV; SPR[color][t] = im; } }
 function sprite(color, type) { const im = SPR[color] && SPR[color][type]; return im && im.complete && im.naturalWidth ? im : null; }
 const BSIZE = { guild: 2.15, mine: 1.7, lumber: 1.7, farm: 1.7, barracks: 1.8, wall: 1.3, tower: 1.6, outpost: 2.0, cannon: 1.3, workshop: 1.8, landmine: 0.78, flag: 1.5, drill: 1.75, market: 1.7, farmstead: 1.75, craft: 1.75, storage: 1.7 };
 const USIZE = { commander: 1.4, ram: 1.35, catapult: 1.35, scout: 1.2, priest: 1.15 };
@@ -222,7 +222,6 @@ const REBUILD = [['farmstead', 'Хутір'], ['drill', 'Плац'], ['craft', '
 const BNAME = { guild: 'Гільдія', outpost: 'Застава', farmstead: 'Хутір', drill: 'Плац', craft: 'Зодчівня', storage: 'Склад', farm: 'Ферма', lumber: 'Лісорубка', mine: 'Шахта', barracks: 'Казарма', wall: 'Стіна', tower: 'Вежа', cannon: 'Пушка', workshop: 'Майстерня', market: 'Базар', landmine: 'Міна', flag: 'Прапор' };
 const BEMO = { farmstead: '🏡', craft: '📐', storage: '📦', outpost: '🗼', drill: '⚔' };
 const RESNAME = { wood: 'дерево', stone: 'камінь', food: 'їжа', gold: 'золото' };
-const MELEE = { sword: 1, spear: 1, assassin: 1 };
 const CUR = {};
 [['wood','wood'],['stone','stone'],['food','food'],['gold','gold'],['guild','guild_level']].forEach(([k,f]) => { const im = new Image(); im.src = 'assets/' + f + '.webp'; CUR[k] = im; });
 function curIcon(key, emoji) { const im = CUR[key]; return (im && im.complete && im.naturalWidth) ? `<img class="curimg" src="${im.src}" alt="">` : emoji; }
@@ -371,7 +370,7 @@ socket.on('lobby', d => {
   else { el.startBtn.textContent = myReady ? 'Скасувати готовність' : 'Готово'; el.startBtn.classList.toggle('ghost', myReady); el.lobbyHint.textContent = `Готові: ${readyN}/${d.players.length}` + (enough ? ' — гра почнеться, коли всі натиснуть «Готово»' : ' · 🔎 чекаємо суперника. Надішли код другові кнопкою «Поділитися» — або дочекайся гравця зі «Швидкої гри».'); }
 });
 socket.on('errorMsg', m => { if (/завершив|повернут/i.test(m || '')) { activeGame = null; persistActive(); } alert(m); });
-socket.on('gameStarted', d => { W = d.W; H = d.H; biomes = d.biomes; terr = d.terr ? Uint8Array.from(d.terr) : null; WT = d.wt || WT; computeNobuild(); gridArr = new Array(W * H).fill(-2); seen = new Uint8Array(W * H); mem = new Int8Array(W * H).fill(-1); lastNote = 0; endMusic = null; warIdx = Math.floor(Math.random() * 3); tutStep = 0; initWorldRender(); gameKind = d.tutorial ? 'tutorial' : (me.debug ? 'test' : 'multi'); if (gameKind === 'multi' && pendingRejoin) { activeGame = pendingRejoin; persistActive(); } show('game'); resize(); ensurePeaceEl(); ensurePanels(); ensureHudExtras(); startPing(); if (me.debug) createDbgBar(); if (d.tutorial) { tutorialStart(); } else banner('🕊 Півтори хвилини миру: будуйся, бий монстрів, збирай дари ріки'); if (!window._drawStarted) { window._drawStarted = true; requestAnimationFrame(draw); } });
+socket.on('gameStarted', d => { W = d.W; H = d.H; biomes = d.biomes; terr = d.terr ? Uint8Array.from(d.terr) : null; WT = d.wt || WT; computeNobuild(); gridArr = new Array(W * H).fill(-2); seen = new Uint8Array(W * H); mem = new Int8Array(W * H).fill(-1); lastNote = 0; endMusic = null; corpses.length = 0; for (const k in renderB) delete renderB[k]; spWarm(d); warIdx = Math.floor(Math.random() * 3); tutStep = 0; initWorldRender(); gameKind = d.tutorial ? 'tutorial' : (me.debug ? 'test' : 'multi'); if (gameKind === 'multi' && pendingRejoin) { activeGame = pendingRejoin; persistActive(); } show('game'); resize(); ensurePeaceEl(); ensurePanels(); ensureHudExtras(); startPing(); if (me.debug) createDbgBar(); if (d.tutorial) { tutorialStart(); } else banner('🕊 Півтори хвилини миру: будуйся, бий монстрів, збирай дари ріки'); if (!window._drawStarted) { window._drawStarted = true; requestAnimationFrame(draw); } });
 socket.on('state', s => onState(s));
 socket.on('gameOver', d => { activeGame = null; persistActive(); showEnd(d); });
 
@@ -435,7 +434,7 @@ function returnToMenu() {
   closePanels && closePanels(); closeMenus(); modes();
   const ov = $g('overlay'); if (ov) ov.classList.add('hidden');
   ['pauseOverlay', 'pauseMini'].forEach(id => { const e = $g(id); if (e) e.style.display = 'none'; });
-  ['tutOverlay', 'tutGuide', 'abilityBtn'].forEach(id => { const e = $g(id); if (e) e.classList.add('hidden'); }); if (killfeedEl) { killfeedEl.innerHTML = ''; killfeedEl._h = ''; } abilityMode = false; abSig = ''; for (const k in renderM) delete renderM[k];
+  ['tutOverlay', 'tutGuide', 'abilityBtn'].forEach(id => { const e = $g(id); if (e) e.classList.add('hidden'); }); if (killfeedEl) { killfeedEl.innerHTML = ''; killfeedEl._h = ''; } abilityMode = false; abSig = ''; for (const k in renderM) delete renderM[k]; for (const k in renderB) delete renderB[k]; corpses.length = 0;
   const db = $g('dbgbar'); if (db) db.remove();
   updateResumeBtn(); show('menu'); updateMusic();
 }
@@ -514,21 +513,39 @@ function showNotes() {
   const n = fresh[fresh.length - 1]; banner(n.t); if (n.k === 'lvl' || n.k === 'quest') sfx('build');
 }
 
+// повернутись обличчям до того, кого б'є (найближчий чужий воїн, монстр чи споруда)
+function faceFoe(r, s, o) {
+  let b = null, bd = 2.4; const t = (x, y, w) => { const d = Math.hypot(x - r.tx, y - r.ty) - w; if (d < bd) { bd = d; b = [x, y]; } };
+  for (const u of s.units) if (u.o !== o) t(u.x, u.y, 0); if (o >= 0) { for (const m of s.mobs || []) t(m.x, m.y, 0); for (const q of s.buildings) if (q.o !== o && q.t !== 'landmine') t(q.x, q.y, 0); }
+  if (b && Math.hypot(b[0] - r.tx, b[1] - r.ty) > 0.1) r.face = { a: Math.atan2(b[1] - r.ty, b[0] - r.tx), till: performance.now() + 900 };
+}
+const renderB = {};                                                   // пушки: куди цілиться й коли вистрілила
+function aimShot(sh, s, now) {
+  const a = Math.atan2(sh.ty - sh.y, sh.tx - sh.x), b = s.buildings.find(q => q.x === sh.x && q.y === sh.y); if (b) { if (b.t === 'cannon') renderB[b.i] = { dir: spDir(a), at: now }; return; }
+  let r = null, bd = 0.6; for (const id in renderU) { const u = renderU[id], d = Math.hypot(u.tx - sh.x, u.ty - sh.y); if (d < bd) { bd = d; r = u; } }
+  if (r) { r.face = { a, till: now + 900 }; if (!r.ak) spHit(r, now); }
+}
+
+// ворог зник зі стану: загинув на очах чи просто зайшов у туман? Біля краю видимості віримо лише пораненому
+function diedInSight(r) {
+  const x = Math.round(r.tx), y = Math.round(r.ty), dark = (a, b) => a < 0 || b < 0 || a >= W || b >= gridArr.length / W || gridArr[b * W + a] === -2; if (dark(x, y)) return false;
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (dark(x + i, y + j)) return r.h < r.m * 0.35; return true;
+}
 function onState(s) {
   st = s;
   if (s.gridFull || (s.gridDiff && s.gridDiff.length)) markWorldDirty(); if (s.gridFull) invalidateBG();
   if (s.gridFull) { gridArr = s.gridFull; for (let i = 0; i < gridArr.length; i++) if (gridArr[i] !== -2) { seen[i] = 1; mem[i] = gridArr[i]; } }
   else if (s.gridDiff) { const d = s.gridDiff; for (let k = 0; k < d.length; k += 2) { const i = d[k], v = d[k + 1]; gridArr[i] = v; if (v !== -2) { seen[i] = 1; mem[i] = v; } } markDiffDirty(d); }
-  const alive = new Set(s.units.map(u => u.i));
-  for (const id in renderU) { if (!alive.has(+id)) { const u = renderU[id]; const ci = Math.round(u.y) * W + Math.round(u.x); if (!u.s && (u.o === me.index || gridArr[ci] !== -2)) { effects.push({ x: u.x, y: u.y, t: 0, c: COL[IDX[u.o]] }); sfx('boom'); } delete renderU[id]; } }
-  for (const u of s.units) { let r = renderU[u.i]; if (!r) { r = { x: u.x, y: u.y, ang: Math.PI / 2, swing: 0, healT: 0 }; renderU[u.i] = r; } r.tx = u.x; r.ty = u.y; r.o = u.o; r.t = u.t; r.h = u.h; r.m = u.m; r.s = u.s; r.v = u.v; r.tmp = u.tmp; if (u.ak) r.swing = 0.28; if (u.he) r.healT = 0.4; }
+  const tNow = performance.now(), alive = new Set(s.units.map(u => u.i));
+  for (const id in renderU) { if (!alive.has(+id)) { const u = renderU[id]; if (u.o === me.index ? !u.s : !u.s && diedInSight(u)) { spDie(u, IDX[u.o], performance.now()); sfx('boom'); } delete renderU[id]; } }
+  for (const u of s.units) { let r = renderU[u.i]; if (!r) { r = { x: u.x, y: u.y, ang: Math.PI / 2, healT: 0, seed: (u.i * 0.37) % 1 }; renderU[u.i] = r; } r.tx = u.x; r.ty = u.y; r.o = u.o; r.t = u.t; r.h = u.h; r.m = u.m; r.s = u.s; r.v = u.v; r.tmp = u.tmp; if (u.ak && !r.ak) { spHit(r, tNow); faceFoe(r, s, u.o); } r.ak = u.ak; if (u.he) { if (!(r.healT > 0)) spHit(r, tNow); r.healT = 0.4; } }
   const aliveM = new Set((s.mobs || []).map(m => m.i));
-  for (const id in renderM) if (!aliveM.has(+id)) { const m = renderM[id]; effects.push({ x: m.x, y: m.y, t: 0, c: '#d9d2b0' }); delete renderM[id]; }
-  for (const m of (s.mobs || [])) { let r = renderM[m.i]; if (!r) { r = { x: m.x, y: m.y, swing: 0 }; renderM[m.i] = r; } r.tx = m.x; r.ty = m.y; r.t = m.t; r.h = m.h; r.m = m.m; if (m.ak) r.swing = 0.3; }
+  for (const id in renderM) if (!aliveM.has(+id)) { const m = renderM[id]; if (diedInSight(m)) spDie(m, 'red', performance.now()); delete renderM[id]; }
+  for (const m of (s.mobs || [])) { let r = renderM[m.i]; if (!r) { r = { x: m.x, y: m.y, ang: Math.PI / 2, seed: (m.i * 0.37) % 1 }; renderM[m.i] = r; } r.tx = m.x; r.ty = m.y; r.t = m.t; r.h = m.h; r.m = m.m; if (m.ak && !r.ak) { spHit(r, tNow); faceFoe(r, s, -1); } r.ak = m.ak; }
   for (const id of [...sel.units]) if (!alive.has(id)) sel.units.delete(id);
   if (sel.scout && !s.units.some(u => u.o === me.index && u.s)) sel.scout = false;
   if (sel.building != null && !s.buildings.some(b => b.i === sel.building)) sel.building = null;
-  if (s.shots) for (const sh of s.shots) { projectiles.push({ x: sh.x, y: sh.y, tx: sh.tx, ty: sh.ty, k: sh.k, t: 0, dur: sh.k === 'ball' ? 0.35 : 0.2 }); sfxShoot(); }
+  if (s.shots) for (const sh of s.shots) { aimShot(sh, s, tNow); projectiles.push({ x: sh.x, y: sh.y, tx: sh.tx, ty: sh.ty, k: sh.k, t: 0, dur: sh.k === 'ball' ? 0.35 : 0.2 }); sfxShoot(); }
   if (s.fx) for (const f of s.fx) { effects.push({ x: f.x, y: f.y, t: 0, c: f.k === 'rock' ? '#c9b48a' : '#ffb36b', big: 1 }); sfx('boom'); }
   if (!camInit) { centerOnGuild(); camInit = true; }
   updateRes(); updateArmyBtn(); updateScoutBtn(); updatePeace(); refreshCtx(); renderSquads(); renderMarket(); renderUpgrade();
@@ -719,7 +736,7 @@ function tap(px, py) {
   if (uids.length) { sel.units = new Set(uids); sel.building = null; sel.scout = false; sfx('select'); refreshCtx(); return; }
   const sc = st.units.find(u => u.o === me.index && u.s && Math.round(u.x) === col && Math.round(u.y) === row);
   if (sc) { sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; sfx('select'); banner('🔭 Розвідник обрано'); refreshCtx(); return; }
-  const b = st.buildings.find(bb => bb.t !== 'landmine' && bb.x === col && bb.y === row) || st.buildings.find(bb => bb.x === col && bb.y === row);
+  const b = st.buildings.find(bb => bb.t !== 'landmine' && bb.x === col && bb.y === row) || st.buildings.find(bb => bb.x === col && bb.y === row) || (!sel.units.size && st.buildings.find(bb => bb.x === col && bb.y === row + 1 && ['tower', 'outpost', 'guild', 'flag'].includes(bb.t)));
   if (b && !(sel.units.size && b.o !== me.index)) {
     sel.building = b.i; sel.units.clear(); sel.scout = false; sfx('select');
     if (b.o === me.index) { if (b.t === 'drill') openUpgrade('plac'); else if (b.t === 'craft') openUpgrade('zod'); else if (b.t === 'outpost') openUpgrade('dozor'); else if (b.t === 'market') openMarket(); else if (b.t === 'farmstead') banner('🏡 Хутір: потроху дає всі чотири ресурси — навіть коли все витрачено'); else if (b.t === 'storage') banner('📦 Склад: +100 місця для кожного ресурсу (зараз ' + st.me.cap + ')'); else if (b.t === 'guild') banner(b.pr ? '🏛 Гільдія під захистом Застави — поки Застава стоїть, ворог її не зачепить' : '🏛 Гільдія відкрита — Заставу втрачено!'); else banner(`${BNAME[b.t] || 'Споруда'} — HP ${b.h}/${b.m}`); }
@@ -754,14 +771,15 @@ function draw(ts) {
   if (!st || !biomes || !gridArr || !RV.map) { ctx.fillStyle = OUTSIDE; ctx.fillRect(0, 0, innerWidth, innerHeight); return; }
   // плавність не залежить від частоти екрана (60/90/120 Гц)
   const k = 1 - Math.exp(-dt * 14), ka = 1 - Math.exp(-dt * 9);
-  for (const id in renderU) { const r = renderU[id]; const dx = r.tx - r.x, dy = r.ty - r.y; r.x += dx * k; r.y += dy * k; if (Math.hypot(dx, dy) > 0.04) r.ang = lerpAng(r.ang, Math.atan2(dy, dx), ka); if (r.swing > 0) r.swing -= dt; if (r.healT > 0) r.healT -= dt; }
-  for (const id in renderM) { const r = renderM[id]; r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; if (r.swing > 0) r.swing -= dt; }
+  for (const id in renderU) { const r = renderU[id]; const dx = r.tx - r.x, dy = r.ty - r.y; r.x += dx * k; r.y += dy * k; spStep(r, Math.hypot(dx, dy) * k, dt); if (r.face && now < r.face.till && !(r.mvT > 0)) r.ang = lerpAng(r.ang, r.face.a, ka * 1.6); else if (Math.hypot(dx, dy) > 0.04) r.ang = lerpAng(r.ang, Math.atan2(dy, dx), ka); if (r.healT > 0) r.healT -= dt; }
+  for (const id in renderM) { const r = renderM[id], dx = r.tx - r.x, dy = r.ty - r.y; r.x += dx * k; r.y += dy * k; spStep(r, Math.hypot(dx, dy) * k, dt); if (r.face && now < r.face.till) r.ang = lerpAng(r.ang, r.face.a, ka * 1.6); else if (Math.hypot(dx, dy) > 0.04) r.ang = lerpAng(r.ang, Math.atan2(dy, dx), ka); }
+  spriteWork(IS_TOUCH ? 5 : 8);
   darkness += ((st.night ? 0.28 : 0) - darkness) * Math.min(1, dt * 1.8); rain += ((st.weather === 'rain' ? 1 : 0) - rain) * Math.min(1, dt * 1.8);
   stepZoomAnim(dt);
   drawWorldBG(now, mode === 'multi');          // місцевість+територія+туман — готове полотно, копіюється 1:1
   if (darkness > 0.01) { ctx.fillStyle = `rgba(14,22,60,${darkness * 1.5})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }   // ніч
   ctx.save(); ctx.translate(camX, camY);
-  drawBuildGrid(); drawMines(); labelQueue = []; drawPosts(now); drawGifts(now); drawBuildings(); drawMobs(); drawUnits(); drawFound(now); drawTutHint(now); drawLabels(); drawProjectiles(); drawEffects();
+  drawBuildGrid(); drawMines(); labelQueue = []; drawScene(now); drawFound(now); drawTutHint(now); drawLabels(); drawProjectiles(); drawEffects();
   ctx.restore();
   if (rain > 0.02 && !lowFx()) drawRain();
   if (!lowFx()) drawSnow(now, dt); else if (st.phase) { ctx.fillStyle = 'rgba(220,232,255,.06)'; ctx.fillRect(0, 0, innerWidth, innerHeight); }
@@ -771,50 +789,72 @@ function draw(ts) {
   drawMinimap(now);
   qualityTick(performance.now() - t0w, now);
 }
-function drawBuildings() {
-  const wm = wallConn(); const gy = {}; for (const b of st.buildings) if (b.t === 'guild') gy[b.o] = b.y;
-  const nameY = (b, y) => gy[b.o] != null && b.y < gy[b.o] ? y - CELL * 1.0 : y + CELL * 1.0;   // підпис не лягає на гільдію
-  for (const b of st.buildings) {
-    const x = b.x * CELL + CELL / 2, y = b.y * CELL + CELL / 2, c = COL[IDX[b.o]], col = IDX[b.o];
-    if (b.t === 'landmine') continue;
-    if (offscreen(x + camX, y + camY)) continue;
-    if ((b.t === 'tower' || b.t === 'cannon' || b.t === 'outpost') && sel.building === b.i) { ctx.save(); ctx.translate(x, y); ring(c, BUILD_RANGE[b.t]); ctx.restore(); }
-    const im = sprite(col, b.t); const sz = BSIZE[b.t] || 1.6;
-    if (b.t !== 'wall') { ctx.fillStyle = 'rgba(0,0,0,.30)'; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.36, CELL * 0.3 * sz, CELL * 0.13 * sz, 0, 0, 7); ctx.fill(); }
-    if (sel.building === b.i) { const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 220); ctx.strokeStyle = `rgba(255,236,160,${pulse})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.3, CELL * 0.38 * sz, CELL * 0.17 * sz, 0, 0, 7); ctx.stroke(); }
-    if (b.t === 'wall' && !im) drawWall(b, x, y, c, wm);
-    else if (im) drawSpr(im, x, y, CELL * sz); else drawBuildingShape(b, x, y, c);
-    if (b.t === 'guild' && b.gl != null) labelQueue.push({ x: x, y: y + CELL * 0.68, ic: b.pr ? '🛡' : null, text: '★' + b.gl, color: '#ffe39a', size: 0.42 });
-    if (b.t === 'outpost') labelQueue.push({ x: x, y: nameY(b, y), text: 'Застава', color: c, size: 0.34 });
-    if ((b.t === 'drill' || b.t === 'craft') && b.o === me.index && st.me) labelQueue.push({ x: x, y: nameY(b, y), text: (b.t === 'drill' ? 'Плац ' + st.me.plac : 'Зодчівня ' + st.me.zod), color: '#ffe39a', size: 0.32 });
-    if (b.t === 'barracks' && b.q) { progBar(x, y + CELL * 0.55, CELL * 0.8, b.prog || 0, '#f5c542'); if (b.q > 1) labelQueue.push({ x: x + CELL * 0.5, y: y + CELL * 0.48, text: '×' + b.q, color: '#fff', size: 0.34 }); }
-    hpBar(x, y - CELL * (im ? 0.78 : 0.5), b.h, b.m, CELL * 0.85);
-  }
+// усе, що стоїть на землі, малюємо від дальнього до ближнього: воїн за вежею ховається за нею, перед вежею — видно весь
+const hpQueue = [];
+function drawScene(now) {
+  hpQueue.length = 0; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; const L = [], wm = wallConn(), gy = {}; for (const b of st.buildings) if (b.t === 'guild') gy[b.o] = b.y;
+  for (let i = corpses.length - 1; i >= 0; i--) { const q = corpses[i]; if (now - q.at > 1500) corpses.splice(i, 1); else L.push([q.y - 0.4, 0, q]); }
+  for (const b of st.buildings) if (b.t !== 'landmine' && !offscreen(b.x * CELL + CELL / 2 + camX, b.y * CELL + CELL / 2 + camY)) { drawBaseMarks(b); L.push([b.y, 1, b]); }
+  for (const q of st.posts || []) L.push([q.y, 2, q]);
+  for (const id in renderM) { const m = renderM[id]; if (!offscreen(m.x * CELL + camX, m.y * CELL + camY)) L.push([m.y + 0.1, 3, m]); }
+  for (const id in renderU) { const u = renderU[id]; if (!offscreen(u.x * CELL + CELL / 2 + camX, u.y * CELL + CELL / 2 + camY)) L.push([u.y + 0.12, 4, u, +id]); }
+  for (const g of st.gifts || []) L.push([g.y, 5, g]);
+  L.sort((a, b) => a[0] - b[0]);
+  for (const q of L) if (q[1] === 4) drawUnitMark(q[2], q[3], now);
+  for (const q of L) { const k = q[1], o = q[2]; if (k === 0) drawCorpse(o, now); else if (k === 1) drawBuilding(o, now, wm, gy); else if (k === 2) drawPost(o, now); else if (k === 3) drawMob(o, now); else if (k === 4) drawUnit(o, q[3], now); else drawGift(o, now); }
+  for (const h of hpQueue) if (h[5]) progBar(h[0], h[1], h[2], h[3], h[4]); else hpBar(...h);
+}
+function drawCorpse(q, now) {
+  const e = now - q.at, x = q.x * CELL + CELL / 2, y = q.y * CELL + CELL * 0.62, k = CELL / (SP_UNIT[q.t] || SP_UNIT.default) / SP.metaP; if (offscreen(x + camX, y + camY)) return;
+  ctx.globalAlpha = Math.max(0, Math.min(1, (1500 - e) / 600)); spDraw(q.t, q.team, 'death', q.dir, Math.min(4, e / 90), x, y, k); ctx.globalAlpha = 1;
+}
+function drawBaseMarks(b) {
+  const x = b.x * CELL + CELL / 2, y = b.y * CELL + CELL / 2, c = COL[IDX[b.o]]; if (sel.building !== b.i) return; const sz = BSIZE[b.t] || 1.6;
+  if (BUILD_RANGE[b.t]) { ctx.save(); ctx.translate(x, y); ring(c, BUILD_RANGE[b.t]); ctx.restore(); }
+  const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 220); ctx.strokeStyle = `rgba(255,236,160,${pulse})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.22, CELL * 0.58 * sz, CELL * 0.42 * sz, 0, 0, 7); ctx.stroke();
+}
+// який атлас і яка анімація потрібні споруді зараз
+function bldSprite(b, now, wm) {
+  let key = b.t, anim = 'idle', dir = 0, f = now / 1000 * 9 + (b.i * 3) % 8;
+  if (b.t === 'guild') key = 'guild' + (b.gl > 12 ? 3 : b.gl > 6 ? 2 : 1);
+  else if (b.t === 'mine') key = biomes[b.y * W + b.x] === 6 ? 'goldmine' : 'mine';
+  else if (b.t === 'market') anim = st.night ? 'closed' : 'open';
+  else if (b.t === 'drill' || b.t === 'workshop') f = now / 1000 * 11 + b.i;
+  else if (b.t === 'cannon') { const r = renderB[b.i]; dir = r ? r.dir : 0; if (r && now - r.at < 640) { anim = 'fire'; f = (now - r.at) / 80; } else f = 0; }
+  else if (b.t === 'wall') { const h = (dx, dy) => wm.get((b.y + dy) * W + b.x + dx) === b.o; anim = (h(0, -1) ? 'N' : '') + (h(1, 0) ? 'E' : '') + (h(0, 1) ? 'S' : '') + (h(-1, 0) ? 'W' : '') || 'O'; f = 0; }
+  return [key, anim, dir, f];
+}
+/** ставить споруду на землю; узимку — засніжений атлас, щойно він готовий */
+function putBld(key, team, anim, dir, f, x, gy) {
+  const k = CELL / (SP_BLD[key] || SP_BLD.default) / SP.metaP, w = key + '_w'; if (st.phase >= 1 && SP.meta && SP.meta.k[w]) { const h = spDraw(w, team, anim, dir, f, x, gy, k); if (h) return h; }
+  return spDraw(key, team, anim, dir, f, x, gy, k);
+}
+function drawBuilding(b, now, wm, gy) {
+  const x = b.x * CELL + CELL / 2, y = b.y * CELL + CELL / 2, c = COL[IDX[b.o]], col = IDX[b.o], sz = BSIZE[b.t] || 1.6; const nameY = gy[b.o] != null && b.y < gy[b.o] ? y - CELL * 1.0 : y + CELL * 1.0;
+  const [key, anim, dir, f] = bldSprite(b, now, wm), g = y + CELL * (b.t === 'wall' ? 0.25 : 0.2); let top = putBld(key, col, anim, dir, f, x, g);
+  if (!top) { const im = sprite(col, b.t); if (b.t === 'wall' && !im) drawWall(b, x, y, c, wm); else if (im) drawSpr(im, x, y, CELL * sz); else drawBuildingShape(b, x, y, c); top = CELL * sz * 0.62; }
+  if (b.t === 'guild' && b.gl != null) labelQueue.push({ x: x, y: y + CELL * 0.86, ic: b.pr ? '🛡' : null, text: '★' + b.gl, color: '#ffe39a', size: 0.42 });
+  if (b.t === 'outpost') labelQueue.push({ x: x, y: nameY, text: 'Застава', color: c, size: 0.34 });
+  if ((b.t === 'drill' || b.t === 'craft') && b.o === me.index && st.me) labelQueue.push({ x: x, y: nameY, text: (b.t === 'drill' ? 'Плац ' + st.me.plac : 'Зодчівня ' + st.me.zod), color: '#ffe39a', size: 0.32 });
+  if (b.t === 'barracks' && b.q) { hpQueue.push([x, y + CELL * 0.62, CELL * 0.8, b.prog || 0, '#f5c542', 1]); if (b.q > 1) labelQueue.push({ x: x + CELL * 0.5, y: y + CELL * 0.5, text: '×' + b.q, color: '#fff', size: 0.34 }); }
+  hpQueue.push([x, g - Math.min(top, CELL * 2.1) - CELL * 0.08, b.h, b.m, CELL * 0.85]);
 }
 function progBar(cx, top, w, f, color) { const h = Math.max(3, CELL * 0.1); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(cx - w / 2 - 1, top - 1, w + 2, h + 2); ctx.fillStyle = color; ctx.fillRect(cx - w / 2, top, w * Math.max(0, Math.min(1, f)), h); }
-function drawUnits() {
-  const ringOK = CELL >= 13, tnow = performance.now();
-  for (const id in renderU) {
-    const u = renderU[id], x = u.x * CELL + CELL / 2, y = u.y * CELL + CELL / 2, c = COL[IDX[u.o]], col = IDX[u.o];
-    if (offscreen(x + camX, y + camY)) continue;
-    const type = u.s ? 'scout' : u.t;
-    let rot = u.ang - Math.PI / 2;
-    if (u.swing > 0 && MELEE[type]) { const ph = (0.28 - u.swing) / 0.28; rot += Math.sin(ph * Math.PI * 3) * 0.32 * (u.swing / 0.28); }
-    if (u.t === 'commander') drawAura(x, y, 7, c, false);
-    if (u.t === 'priest') drawAura(x, y, 5, '#7fe0a0', true, u.healT);
-    const usz = USIZE[type] || 1.15;
-    // тінь + кільце кольору імперії — одразу видно, чий воїн
-    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.2, CELL * 0.3 * usz, CELL * 0.13 * usz, 0, 0, 7); ctx.fill();
-    const selected = u.o === me.index && sel.units.has(+id);
-    if (selected) { const pulse = 0.65 + 0.35 * Math.sin(tnow / 180); ctx.strokeStyle = `rgba(255,255,255,${pulse})`; ctx.lineWidth = Math.max(2, CELL * 0.09); ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.14, CELL * 0.4 * usz, CELL * 0.22 * usz, 0, 0, 7); ctx.stroke(); }
-    else if (ringOK && !u.nc) { ctx.strokeStyle = c; ctx.globalAlpha = u.o === me.index ? 0.75 : 0.95; ctx.lineWidth = Math.max(1.5, CELL * 0.06); ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.14, CELL * 0.33 * usz, CELL * 0.18 * usz, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-    const im = sprite(col, type);
-    if (u.tmp) ctx.globalAlpha = 0.72;
-    if (im) drawSpr(im, x, y, CELL * usz, rot); else drawUnitShape(u, x, y, c, rot);
-    ctx.globalAlpha = 1;
-    if (u.v) labelQueue.push({ x: x + CELL * 0.32, y: y - CELL * 0.42, text: '★', color: '#ffd76a', size: 0.36 });
-    if (u.m && !u.s) hpBar(x, y - CELL * (im ? 0.55 : 0.36), u.h, u.m, CELL * 0.5);
-  }
+function drawUnitMark(u, id, now) {                                      // аури й кільце кольору імперії — під усіма
+  const x = u.x * CELL + CELL / 2, y = u.y * CELL + CELL * 0.62, c = COL[IDX[u.o]], usz = USIZE[u.s ? 'scout' : u.t] || 1.15;
+  if (u.t === 'commander') drawAura(x, y, 7, c, false);
+  if (u.t === 'priest') drawAura(x, y, 5, '#7fe0a0', true, u.healT);
+  if (u.o === me.index && sel.units.has(id)) { const pulse = 0.65 + 0.35 * Math.sin(now / 180); ctx.strokeStyle = `rgba(255,255,255,${pulse})`; ctx.lineWidth = Math.max(2, CELL * 0.09); ctx.beginPath(); ctx.ellipse(x, y, CELL * 0.42 * usz, CELL * 0.29 * usz, 0, 0, 7); ctx.stroke(); }
+  else if (CELL >= 13 && !u.nc) { ctx.strokeStyle = c; ctx.globalAlpha = u.o === me.index ? 0.75 : 0.95; ctx.lineWidth = Math.max(1.5, CELL * 0.06); ctx.beginPath(); ctx.ellipse(x, y, CELL * 0.34 * usz, CELL * 0.23 * usz, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+}
+function drawUnit(u, id, now) {
+  const x = u.x * CELL + CELL / 2, y = u.y * CELL + CELL * 0.62, col = IDX[u.o], type = u.s ? 'scout' : u.t, usz = USIZE[type] || 1.15, [an, q] = spAnim(u, now);
+  if (u.tmp) ctx.globalAlpha = 0.72;
+  let top = spDraw(type, col, an, spDir(u.ang), q * spLen(type, an), x, y, CELL / (SP_UNIT[type] || SP_UNIT.default) / SP.metaP);
+  if (!top) { const im = sprite(col, type); if (im) drawSpr(im, x, y - CELL * 0.1, CELL * usz); else drawUnitShape(u, x, y, COL[col], 0); top = CELL; }
+  ctx.globalAlpha = 1; top = Math.min(top, CELL * 1.45);
+  if (u.v) labelQueue.push({ x: x + CELL * 0.36, y: y - top, text: '★', color: '#ffd76a', size: 0.36 });
+  if (u.m && !u.s) hpQueue.push([x, y - top - CELL * 0.1, u.h, u.m, CELL * 0.5]);
 }
 function hpBar(cx, top, hp, max, w) {
   if (hp >= max) return; const ratio = Math.max(0, hp / max), h = Math.max(3, CELL * 0.11);
@@ -872,7 +912,7 @@ function drawMine(b, x, y, c) {
   const arming = (b.o === me.index) && b.arm > 0;
   ctx.save();
   if (arming) ctx.globalAlpha = 0.45;                     // під час активації — приглушено
-  if (im) drawSpr(im, x, y, CELL * (BSIZE.landmine || 1.0));
+  if (spDraw('landmine', col, b.arm > 0 ? 'arming' : 'armed', 0, performance.now() / 110, x, y + CELL * 0.05, CELL / SP_BLD.landmine / SP.metaP)); else if (im) drawSpr(im, x, y, CELL * (BSIZE.landmine || 1.0));
   else { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, CELL * 0.15, 0, 7); ctx.fill(); ctx.strokeStyle = c; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(x, y, CELL * 0.24, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   ctx.globalAlpha = 1;
   if (b.en) {                                             // виявлена ворожа міна — попередження
@@ -959,49 +999,27 @@ function drawEffects() {
 // ================= дари, монстри, засвічені імперії, сніг =================
 const renderM = {};
 // нейтральні аванпости: коло — їхня територія, дуга — відлік захоплення
-let greyTower = null;
-function postSprite(o) {
-  const own = o >= 0 ? okImg(SPR[IDX[o]].avanpost) : okImg(MOBSPR.avanpost); if (own) return own; if (o >= 0) return okImg(SPR[IDX[o]].tower);
-  if (greyTower) return greyTower; const im = okImg(SPR.red.tower); if (!im) return null;   // нічийний: сіра вежа, доки немає neutral_avanpost.webp
-  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
-  for (let i = 0; i < a.length; i += 4) { const v = Math.min(255, (a[i] * 0.45 + a[i + 1] * 0.4 + a[i + 2] * 0.15) * 1.25 + 14); a[i] = v; a[i + 1] = v * 0.97; a[i + 2] = v * 0.9; } g.putImageData(d, 0, 0); c.naturalWidth = c.width; c.naturalHeight = c.height; return (greyTower = c);
-}
-function drawPosts(now) {
-  for (const q of st.posts || []) {
-    const x = q.x * CELL + CELL / 2, y = q.y * CELL + CELL / 2; if (x + camX < -CELL * 6 || y + camY < -CELL * 6 || x + camX > innerWidth + CELL * 6 || y + camY > innerHeight + CELL * 6) continue;
+function drawPost(q, now) {
+  {
+    const x = q.x * CELL + CELL / 2, y = q.y * CELL + CELL / 2; if (x + camX < -CELL * 6 || y + camY < -CELL * 6 || x + camX > innerWidth + CELL * 6 || y + camY > innerHeight + CELL * 6) return;
     const c = q.o >= 0 ? COL[IDX[q.o]] : '#e6dcc0', R0 = CELL * 4.4;
     ctx.fillStyle = c + '1c'; ctx.beginPath(); ctx.arc(x, y, R0, 0, 7); ctx.fill(); ctx.strokeStyle = c + 'aa'; ctx.lineWidth = Math.max(1.5, CELL * 0.06); ctx.setLineDash([CELL * 0.4, CELL * 0.28]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.62, CELL * 0.8, CELL * 0.3, 0, 0, 7); ctx.fill();
-    const im = postSprite(q.o); if (im) drawSpr(im, x, y - CELL * 0.15, CELL * 2.3); else { ctx.fillStyle = c; tri(x, y, CELL * 0.8); }
+    if (!putBld(q.o >= 0 ? 'avanpost_own' : 'avanpost_neutral', q.o >= 0 ? IDX[q.o] : 'neutral', 'idle', 0, now / 110, x, y + CELL * 0.35)) { const im = q.o >= 0 ? okImg(SPR[IDX[q.o]].avanpost) : okImg(MOBSPR.avanpost); if (im) drawSpr(im, x, y, CELL * 2.3); }
     labelQueue.push({ x, y: y + CELL * 1.35, text: 'Аванпост', color: c, size: 0.4 });
-    if (q.c >= 0) { const cc = COL[IDX[q.c]]; ctx.strokeStyle = cc; ctx.lineWidth = Math.max(3, CELL * 0.16); ctx.beginPath(); ctx.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + (60 - q.l) / 60 * Math.PI * 2); ctx.stroke(); labelQueue.push({ x, y: y - CELL * 1.6, text: 'Захоплення ' + fmtTime(q.l), color: cc, size: 0.55 }); }
+    if (q.c >= 0) { const cc = COL[IDX[q.c]]; ctx.strokeStyle = cc; ctx.lineWidth = Math.max(3, CELL * 0.16); ctx.beginPath(); ctx.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + (60 - q.l) / 60 * Math.PI * 2); ctx.stroke(); labelQueue.push({ x, y: y - CELL * 2.5, text: 'Захоплення ' + fmtTime(q.l), color: cc, size: 0.55 }); }
   }
 }
-function drawGifts(now) {
-  if (!st.gifts) return; const bob = Math.sin(now / 300) * CELL * 0.05;
-  for (const g of st.gifts) {
-    const x = g.x * CELL + CELL / 2, y = g.y * CELL + CELL / 2; if (offscreen(x + camX, y + camY)) continue;
-    const pulse = 0.5 + 0.5 * Math.sin(now / 250 + g.i);
-    ctx.fillStyle = `rgba(255,230,140,${0.18 + pulse * 0.2})`; ctx.beginPath(); ctx.arc(x, y, CELL * 0.55, 0, 7); ctx.fill();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const gi = okImg(GIFTSPR[g.k]) || okImg(CUR[g.k]);
-    if (gi) { const h = CELL * 0.8, w = h * gi.naturalWidth / gi.naturalHeight; ctx.drawImage(gi, x - w / 2, y - h / 2 + bob, w, h); } else { icon(ctx, '🎁', x, y + bob, CELL * 0.7, '#ffe39a'); }
-    if (g.l <= 10) { ctx.fillStyle = '#ffdf8a'; ctx.font = 'bold ' + Math.round(CELL * 0.3) + 'px Rubik, system-ui'; ctx.fillText(g.l, x, y - CELL * 0.6); }
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  }
+function drawGift(g, now) {
+  const x = g.x * CELL + CELL / 2, y = g.y * CELL + CELL / 2; if (offscreen(x + camX, y + camY)) return; const pulse = 0.5 + 0.5 * Math.sin(now / 250 + g.i);
+  ctx.fillStyle = `rgba(255,230,140,${0.18 + pulse * 0.2})`; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.1, CELL * 0.62, CELL * 0.45, 0, 0, 7); ctx.fill();
+  if (!spDraw('gift', 'red', g.k, 0, now / 110 + g.i, x, y + CELL * 0.1, CELL / SP_BLD.gift / SP.metaP)) { const gi = okImg(GIFTSPR[g.k]) || okImg(CUR[g.k]); if (gi) { const h = CELL * 0.7, w = h * gi.naturalWidth / gi.naturalHeight; ctx.drawImage(gi, x - w / 2, y - h / 2, w, h); } }
+  if (g.l <= 10) labelQueue.push({ x, y: y - CELL * 0.6, text: String(g.l), color: '#ffdf8a', size: 0.34 });
 }
-function drawMobs() {
-  for (const id in renderM) {
-    const m = renderM[id], x = m.x * CELL + CELL / 2, y = m.y * CELL + CELL / 2; if (offscreen(x + camX, y + camY)) continue;
-    const I = MOB_INFO[m.t] || ['❔', '', '#aaa']; const big = m.t === 'troll' ? 1.5 : m.t === 'guardian' ? 1.8 : 1;
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.22 * big, CELL * 0.32 * big, CELL * 0.13 * big, 0, 0, 7); ctx.fill();
-    const sw = m.swing > 0 ? Math.sin((0.3 - m.swing) / 0.3 * Math.PI * 3) * 0.25 : 0, im = okImg(MOBSPR[m.t]);
-    if (im) drawSpr(im, x, y, CELL * 1.25 * big, sw);
-    else {   // поки малюнка немає — жетон з силуетом
-      const R0 = CELL * 0.42 * big; ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#1b1712'; ctx.beginPath(); ctx.arc(0, 0, R0, 0, 7); ctx.fill(); ctx.strokeStyle = I[2]; ctx.lineWidth = Math.max(1.5, CELL * 0.07); ctx.stroke();
-      ctx.rotate(sw); icon(ctx, I[0], 0, 0, R0 * 1.45, I[2]); ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    }
-    hpBar(x, y - CELL * 0.5 * big, m.h, m.m, CELL * 0.6 * big);
-  }
+function drawMob(m, now) {
+  const x = m.x * CELL + CELL / 2, y = m.y * CELL + CELL * 0.62, big = m.t === 'troll' ? 1.5 : m.t === 'guardian' ? 1.8 : 1, [an, q] = spAnim(m, now);
+  let top = spDraw(m.t, 'red', an, spDir(m.ang), q * spLen(m.t, an), x, y, CELL / (SP_UNIT[m.t] || SP_UNIT.default) / SP.metaP);
+  if (!top) { const im = okImg(MOBSPR[m.t]); if (im) drawSpr(im, x, y, CELL * 1.2 * big); top = CELL * big; }
+  hpQueue.push([x, y - top - CELL * 0.1, m.h, m.m, CELL * 0.6 * big]);
 }
 // навчання: кільце на цілі або стрілка на краю екрана
 function drawTutHint(now) {
