@@ -1,6 +1,6 @@
 {
   "name": "four-empires",
-  "version": "9.0.1",
+  "version": "9.1.0",
   "description": "Чотири Імперії — онлайн RTS для 2-4 гравців: туман війни, біоми, ресурси, ріка з мостами, гільдія 1–20, дерево перків, зима (Canvas + Socket.IO)",
   "main": "server.js",
   "scripts": {

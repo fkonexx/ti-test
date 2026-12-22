@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.0 — рендер світу
+//  ЧОТИРИ ІМПЕРІЇ 9.1 — рендер світу
 //  Місцевість (власні біоми з декором), територія, м'який туман війни,
 //  ніч, мінімапа. Карта малюється шматками (чанками) і кешується —
 //  щокадру лише кілька drawImage замість тисяч fillRect.
@@ -63,9 +63,7 @@ function buildTerrainBase(biomesArr, w, h, tr) {
           const sh = 0.85 + 0.25 * fbm(cx * 0.5 + cy * 0.15, cy * 0.9, 23); const gl = vnoise(cx * 2.2, cy * 0.6, 24) > 0.78 ? 30 : 0;
           d[i0] = 34 * sh + gl; d[i0 + 1] = 86 * sh + gl; d[i0 + 2] = 132 * sh + gl * 1.2; d[i0 + 3] = 255; continue;
         }
-        // пісок біля води
-        let nearW = false; for (let dy = -1; dy <= 1 && !nearW; dy++) for (let dx = -1; dx <= 1; dx++) { const c2 = tc + dx, r2 = trr + dy; if (c2 >= 0 && c2 < w && r2 >= 0 && r2 < h && tr[r2 * w + c2] === 1) { nearW = true; break; } }
-        if (nearW && false) B = B;
+        if (tr[trr * w + tc] === 4) { const m = 0.62 + 0.55 * fbm(cx * 0.55, cy * 0.55, 51); d[i0] = 40 * m; d[i0 + 1] = 44 * m; d[i0 + 2] = 60 * m; d[i0 + 3] = 255; continue; }
       }
       const tone = 0.84 + 0.26 * fbm(cx * 0.32, cy * 0.32, 3);         // плями
       const hill = 0.92 + 0.14 * vnoise(cx * 0.07, cy * 0.07, 9);      // великі пагорби
@@ -137,10 +135,10 @@ function stampsFor(p) {
 function paintTerrain(g, map, c0, r0, c1, r1, p) {
   g.imageSmoothingEnabled = true; try { g.imageSmoothingQuality = 'high'; } catch (e) {}
   g.drawImage(map.base, c0 * TEX, r0 * TEX, (c1 - c0) * TEX, (r1 - r0) * TEX, 0, 0, (c1 - c0) * p, (r1 - r0) * p);
-  if (p < 12) { if (map.terr) paintWater(g, map, c0, r0, c1, r1, p); return; }
+  if (p < 12) { if (map.terr) { paintWater(g, map, c0, r0, c1, r1, p); paintMountains(g, map, c0, r0, c1, r1, p); } return; }
   const st8 = stampsFor(p);
-  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { if (map.terr && (map.terr[r * map.W + c] === 1 || map.terr[r * map.W + c] === 2)) continue; const b = map.biomes[r * map.W + c]; const set = st8[b]; if (set) g.drawImage(set[(hh(c, r, 99) * STAMP_N) | 0], (c - c0) * p, (r - r0) * p); }
-  if (map.terr) paintWater(g, map, c0, r0, c1, r1, p);
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { if (map.terr && (map.terr[r * map.W + c] === 1 || map.terr[r * map.W + c] === 2 || map.terr[r * map.W + c] === 4)) continue; const b = map.biomes[r * map.W + c]; const set = st8[b]; if (set) g.drawImage(set[(hh(c, r, 99) * STAMP_N) | 0], (c - c0) * p, (r - r0) * p); }
+  if (map.terr) { paintWater(g, map, c0, r0, c1, r1, p); paintMountains(g, map, c0, r0, c1, r1, p); }
 }
 
 
@@ -154,6 +152,9 @@ function prepWater(map) {
   for (let i = 0; i < W2 * H2; i++) { const w = t[i] === 1 || t[i] === 2; map.wv[i] = w ? 1 : 0; if (!w) { D[i] = 0; q.push(i); } }
   for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W2, y = (i / W2) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = x + dx, r = y + dy; if (c < 0 || c >= W2 || r < 0 || r >= H2) continue; const j = r * W2 + c; if (D[j] < 0) { D[j] = D[i] + 1; q.push(j); } } }
   for (let i = 0; i < W2 * H2; i++) map.dep[i] = Math.min(4, Math.max(0, D[i]));
+  // напрямок мосту: де вода по боках. 1 — переправа вертикальна (вода ліворуч і праворуч)
+  map.brv = new Uint8Array(W2 * H2); const seenB = new Uint8Array(W2 * H2);
+  for (let i = 0; i < W2 * H2; i++) { if (t[i] !== 2 || seenB[i]) continue; const comp = [i]; seenB[i] = 1; let ud = 0, lr = 0; for (let k = 0; k < comp.length; k++) { const j = comp[k], x = j % W2, y = (j / W2) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = x + dx, r = y + dy; if (c < 0 || r < 0 || c >= W2 || r >= H2) continue; const q2 = r * W2 + c; if (t[q2] === 1) { if (dx) lr++; else ud++; } else if (t[q2] === 2 && !seenB[q2]) { seenB[q2] = 1; comp.push(q2); } } } if (lr > ud) for (const j of comp) map.brv[j] = 1; }
   map.wnear = new Uint8Array(W2 * H2);                       // клітинки, де взагалі може бути вода (сама або сусідня)
   for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { let n = 0; for (let dy = -1; dy <= 1 && !n; dy++) for (let dx = -1; dx <= 1; dx++) { const c = x + dx, r = y + dy; if (c >= 0 && c < W2 && r >= 0 && r < H2 && map.wv[r * W2 + c] > 0) { n = 1; break; } } map.wnear[y * W2 + x] = n; }
 }
@@ -162,6 +163,7 @@ function paintWater(g, map, c0, r0, c1, r1, p) {
   let any = false; for (let r = Math.max(0, r0 - 1); r < Math.min(H2, r1 + 1) && !any; r++) for (let c = Math.max(0, c0 - 1); c < Math.min(W2, c1 + 1); c++) if (t[r * W2 + c] === 1 || t[r * W2 + c] === 2) { any = true; break; }
   if (!any) return;
   const pf = p, P = p > 36 ? p / 2 : p;                     // на великому зумі вода рахується вдвічі грубіше й розтягується — непомітно, а вдвічі-вчетверо швидше
+  const C0 = c0, R0 = r0, C1 = c1, R1 = r1; if (P !== pf) { c0 = Math.max(0, c0 - 1); r0 = Math.max(0, r0 - 1); c1 = Math.min(W2, c1 + 1); r1 = Math.min(H2, r1 + 1); }   // запас по краю: інакше на стику плиток видно шов
   p = P; const w = Math.ceil((c1 - c0) * p), h = Math.ceil((r1 - r0) * p);
   const cv = paintWater._cv || (paintWater._cv = document.createElement('canvas'));
   if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
@@ -199,24 +201,73 @@ function paintWater(g, map, c0, r0, c1, r1, p) {
    }
   }
   g.fillStyle = '#c4b27a';                                   // під водою — пісок: м'який край води лягає на берег
-  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const tt = t[r * W2 + c]; if (tt === 1 || tt === 2) g.fillRect((c - c0) * pf - 0.5, (r - r0) * pf - 0.5, pf + 1, pf + 1); }
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const tt = t[r * W2 + c]; if (tt === 1 || tt === 2) g.fillRect((c - C0) * pf - 0.5, (r - R0) * pf - 0.5, pf + 1, pf + 1); }
   cx2.clearRect(0, 0, w, h); cx2.putImageData(img, 0, 0);
-  g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, w, h, 0, 0, (c1 - c0) * pf, (r1 - r0) * pf);
-  p = pf;
+  g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, w, h, (c0 - C0) * pf, (r0 - R0) * pf, w * pf / p, h * pf / p);
+  p = pf; c0 = C0; r0 = R0; c1 = C1; r1 = R1;
   // мости
   for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
     if (t[r * W2 + c] !== 2) continue;
-    const x = (c - c0) * p, y = (r - r0) * p;
-    const up = r > 0 && t[(r - 1) * W2 + c] !== 2, dn = r < H2 - 1 && t[(r + 1) * W2 + c] !== 2;
-    g.fillStyle = '#8a6239'; g.fillRect(x, y, p + 0.5, p + 0.5);
+    const V = map.brv[r * W2 + c]; g.save(); g.translate((c - c0) * p, (r - r0) * p); if (V) { g.translate(p, 0); g.rotate(Math.PI / 2); }   // вертикальний міст — той самий малюнок, повернутий
+    const nb = (dc, dr) => { const c2 = c + dc, r2 = r + dr; return c2 >= 0 && r2 >= 0 && c2 < W2 && r2 < H2 && t[r2 * W2 + c2] === 2; };
+    const up = V ? !nb(1, 0) : !nb(0, -1), dn = V ? !nb(-1, 0) : !nb(0, 1), al = V ? r : c, cr2 = V ? c : r;
+    g.fillStyle = '#8a6239'; g.fillRect(0, 0, p + 0.5, p + 0.5);
     const n = 3, pw = p / n;
-    for (let k2 = 0; k2 < n; k2++) { const sh2 = ((c * 7 + k2 * 13 + r * 3) % 5) * 5; g.fillStyle = `rgb(${142 + sh2},${102 + sh2},${60 + sh2 * 0.6})`; g.fillRect(x + k2 * pw + 0.6, y, pw - 1.2, p + 0.5); }
-    g.fillStyle = 'rgba(40,26,14,.55)'; for (let k2 = 0; k2 <= n; k2++) g.fillRect(x + k2 * pw - 0.5, y, 1, p + 0.5);
+    for (let k2 = 0; k2 < n; k2++) { const sh2 = ((al * 7 + k2 * 13 + cr2 * 3) % 5) * 5; g.fillStyle = `rgb(${142 + sh2},${102 + sh2},${60 + sh2 * 0.6})`; g.fillRect(k2 * pw + 0.6, 0, pw - 1.2, p + 0.5); }
+    g.fillStyle = 'rgba(40,26,14,.55)'; for (let k2 = 0; k2 <= n; k2++) g.fillRect(k2 * pw - 0.5, 0, 1, p + 0.5);
     const rail = Math.max(2, p * 0.13);
-    if (up) { g.fillStyle = '#4a3320'; g.fillRect(x, y, p + 0.5, rail); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, y + rail, p + 0.5, Math.max(1, p * 0.05)); }
-    if (dn) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y + p - rail - Math.max(1, p * 0.05), p + 0.5, Math.max(1, p * 0.05)); g.fillStyle = '#4a3320'; g.fillRect(x, y + p - rail, p + 0.5, rail); }
-    if ((up || dn) && c % 2 === 0) { g.fillStyle = '#2e1f12'; const s2 = rail * 1.5; g.fillRect(x + p / 2 - s2 / 2, up ? y - s2 * 0.2 : y + p - s2 * 0.8, s2, s2); }
+    if (up) { g.fillStyle = '#4a3320'; g.fillRect(0, 0, p + 0.5, rail); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, rail, p + 0.5, Math.max(1, p * 0.05)); }
+    if (dn) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, p - rail - Math.max(1, p * 0.05), p + 0.5, Math.max(1, p * 0.05)); g.fillStyle = '#4a3320'; g.fillRect(0, p - rail, p + 0.5, rail); }
+    if ((up || dn) && al % 2 === 0) { g.fillStyle = '#2e1f12'; const s2 = rail * 1.5; g.fillRect(p / 2 - s2 / 2, up ? -s2 * 0.2 : p - s2 * 0.8, s2, s2); }
+    g.restore();
   }
+}
+
+// ---------- 9.1: гори ----------
+// Один раз рахуємо безшовну плитку 16×16 клітинок (рельєф зі світлом із північного заходу),
+// а край хребта — маскою по клітинках із шумом, тож він нерівний і без «сходинок».
+function mtTile() {
+  if (mtTile._cv) return mtTile._cv; const N = 384, cells = 16;
+  const pn = (x, y, per, sd) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const h = (a, b) => hh(((a % per) + per) % per, ((b % per) + per) % per, sd); const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  const hgt = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * cells, v = y / N * cells; let h = 0, am = 0.55; for (let o = 0; o < 4; o++) { const f = 0.375 * (1 << o); h += am * (1 - Math.abs(2 * pn(u * f, v * f, cells * f, 61 + o) - 1)); am *= 0.48; } hgt[y * N + x] = h; }
+  const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), im = g.createImageData(N, N), d = im.data;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const H = (a, b) => hgt[((b + N) % N) * N + (a + N) % N]; const h = H(x, y);
+    const L = Math.max(0.28, Math.min(1.5, 0.82 + (H(x + 2, y + 2) - H(x - 2, y - 2)) * -5.2));
+    const k = Math.max(0, Math.min(1, (h - 0.35) / 0.6)); let R = 62 + 58 * k, G = 66 + 57 * k, B = 80 + 52 * k;
+    const sn = Math.max(0, Math.min(1, (h - 0.84) / 0.06)); R += (226 - R) * sn; G += (233 - G) * sn; B += (242 - B) * sn;
+    const i = (y * N + x) * 4; d[i] = R * L; d[i + 1] = G * L; d[i + 2] = B * L; d[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); return (mtTile._cv = cv);
+}
+function prepMount(map) {
+  if (map.mv) return; const W2 = map.W, H2 = map.H, t = map.terr; map.mv = new Float32Array(W2 * H2); const D = new Int16Array(W2 * H2).fill(-1), q = [];
+  for (let i = 0; i < W2 * H2; i++) { if (t[i] === 4) map.mv[i] = 1; else { D[i] = 0; q.push(i); } }
+  for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W2, y = (i / W2) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = x + dx, r = y + dy; if (c < 0 || c >= W2 || r < 0 || r >= H2) continue; const j = r * W2 + c; if (D[j] < 0) { D[j] = D[i] + 1; q.push(j); } } }
+  const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2; const g = cv.getContext('2d'), im = g.createImageData(W2, H2);       // що далі від долини, то темніше
+  for (let i = 0; i < W2 * H2; i++) { const v = D[i] < 0 ? 30 : D[i]; im.data[i * 4] = 8; im.data[i * 4 + 1] = 11; im.data[i * 4 + 2] = 20; const ex = i % W2, ey = (i / W2) | 0, e = Math.min(ex, ey, W2 - 1 - ex, H2 - 1 - ey); im.data[i * 4 + 3] = Math.max(0, Math.min(150, (v - 3) * 16), 199 - e * 60); } g.putImageData(im, 0, 0); map.mdark = cv;
+}
+function paintMountains(g, map, c0, r0, c1, r1, p) {
+  prepMount(map); const W2 = map.W, H2 = map.H, mv = map.mv; const at = (c, r) => mv[Math.max(0, Math.min(H2 - 1, r)) * W2 + Math.max(0, Math.min(W2 - 1, c))];
+  let any = false; for (let r = r0 - 1; r <= r1 && !any; r++) for (let c = c0 - 1; c <= c1; c++) if (at(c, r)) { any = true; break; }
+  if (!any) return;
+  const C0 = c0, R0 = r0; c0--; r0--; c1++; r1++;   // запас по краю — без швів
+  const q = p > 18 ? p / 2 : p, w = Math.ceil((c1 - c0) * q), h = Math.ceil((r1 - r0) * q);
+  const mk = (k) => { const cv = paintMountains[k] || (paintMountains[k] = document.createElement('canvas')); cv.width = w; cv.height = h; return cv; };
+  const ca = mk('_a'), cb = mk('_b'), ga = ca.getContext('2d'), gb = cb.getContext('2d'); const A = ga.createImageData(w, h), B = gb.createImageData(w, h), a = A.data, b = B.data, inv = 1 / q, aa = 0.05 + 0.9 / q;
+  for (let py = 0; py < h; py++) { const fy = r0 + (py + 0.5) * inv - 0.5, y0 = Math.floor(fy), ay = fy - y0; for (let px = 0; px < w; px++) {
+    const fx = c0 + (px + 0.5) * inv - 0.5, x0 = Math.floor(fx), ax = fx - x0; const v00 = at(x0, y0), v10 = at(x0 + 1, y0), v01 = at(x0, y0 + 1), v11 = at(x0 + 1, y0 + 1), sm = v00 + v10 + v01 + v11; if (!sm) continue; const i = (py * w + px) * 4;
+    if (sm === 4) { a[i + 3] = 255; continue; }
+    let v = v00 * (1 - ax) * (1 - ay) + v10 * ax * (1 - ay) + v01 * (1 - ax) * ay + v11 * ax * ay; v += (vnoise(fx * 1.9, fy * 1.9, 71) - 0.5) * 0.42 + (vnoise(fx * 6, fy * 6, 72) - 0.5) * 0.12;
+    a[i + 3] = Math.max(0, Math.min(1, (v - 0.46) / aa + 0.5)) * 255; b[i + 3] = Math.max(0, Math.min(1, (v - 0.12) / 0.34)) * 120;      // b — тінь біля підніжжя
+  } }
+  gb.putImageData(B, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(cb, 0, 0, w, h, (c0 - C0) * p, (r0 - R0) * p, w * p / q, h * p / q);
+  ga.putImageData(A, 0, 0); ga.globalCompositeOperation = 'source-in'; ga.imageSmoothingEnabled = true;
+  const T = mtTile(), u = T.width / 16; ga.save();
+  for (let ty = Math.floor(r0 / 16) * 16; ty < r1; ty += 16) for (let tx = Math.floor(c0 / 16) * 16; tx < c1; tx += 16) { const x1 = Math.max(tx, c0), y1 = Math.max(ty, r0), x2 = Math.min(tx + 16, c1), y2 = Math.min(ty + 16, r1); ga.globalCompositeOperation = 'source-atop'; ga.drawImage(T, (x1 - tx) * u, (y1 - ty) * u, (x2 - x1) * u, (y2 - y1) * u, (x1 - c0) * q, (y1 - r0) * q, (x2 - x1) * q, (y2 - y1) * q); }
+  ga.restore(); ga.globalCompositeOperation = 'source-atop'; ga.drawImage(map.mdark, c0, r0, c1 - c0, r1 - r0, 0, 0, w, h); ga.globalCompositeOperation = 'source-over';
+  g.drawImage(ca, 0, 0, w, h, (c0 - C0) * p, (r0 - R0) * p, w * p / q, h * p / q);
 }
 
 // ---------- стан рендеру гри ----------
@@ -354,7 +405,16 @@ function bgCovers() {
   return !near;
 }
 // Викликається щокадру (екранні координати)
-function drawWorldBG(now, pinching) {
+// за межами карти — ті самі гори, темніші, а не чорна порожнеча
+function drawOutside() {
+  const x0 = camX, y0 = camY, x1 = camX + W * CELL, y1 = camY + H * CELL, vw = innerWidth, vh = innerHeight; if (x0 <= 0 && y0 <= 0 && x1 >= vw && y1 >= vh) return;
+  if (!drawOutside.p) { const T = mtTile(), c = document.createElement('canvas'); c.width = c.height = T.width; const g = c.getContext('2d'); g.drawImage(T, 0, 0); g.fillStyle = 'rgba(8,11,20,.78)'; g.fillRect(0, 0, c.width, c.height); drawOutside.p = ctx.createPattern(c, 'repeat'); }
+  const k = CELL * 16 / 384; drawOutside.p.setTransform(new DOMMatrix([k, 0, 0, k, camX, camY])); ctx.fillStyle = drawOutside.p; ctx.imageSmoothingEnabled = true; ctx.beginPath();
+  if (y0 > 0) ctx.rect(0, 0, vw, y0); if (y1 < vh) ctx.rect(0, y1, vw, vh - y1); const a = Math.max(0, y0), b = Math.min(vh, y1);
+  if (x0 > 0) ctx.rect(0, a, x0, b - a); if (x1 < vw) ctx.rect(x1, a, vw - x1, b - a); ctx.fill();
+}
+function drawWorldBG(now, pinching) { drawWorldBG0(now, pinching); drawOutside(); }
+function drawWorldBG0(now, pinching) {
   updateWorldLayers();
   const levelOK = isZoomLevel(CELL) && !mapOverview;
   if (levelOK && !pinching) {
@@ -429,14 +489,35 @@ function drawMinimap(now) {
 }
 
 // ---------- фон головного меню: жива карта з тих самих біомів ----------
+// Фон меню: справжня місцевість гри на ВЕСЬ екран (розмір рахується від вікна), з чотирма заснованими гільдіями
 function startMenuBackground() {
-  const cv = document.getElementById('menuBg'); if (!cv || cv._on) return; cv._on = true;
-  const mw = 72, mh = 72, seeds = [];
-  for (let i = 0; i < 26; i++) seeds.push({ x: Math.random() * mw, y: Math.random() * mh, b: i % 3 });
-  for (let i = 0; i < 7; i++) seeds.push({ x: Math.random() * mw, y: Math.random() * mh, b: 3 + (i % 4) });
-  const bi = new Array(mw * mh);
-  for (let r = 0; r < mh; r++) for (let c = 0; c < mw; c++) { let best = 1e9, b = 1; for (const s of seeds) { const d = (s.x - c) ** 2 + (s.y - r) ** 2 * 1.1; if (d < best) { best = d; b = s.b; } } bi[r * mw + c] = b; }
-  const map = { W: mw, H: mh, biomes: bi, base: buildTerrainBase(bi, mw, mh) };
-  const p = 20; cv.width = mw * p; cv.height = mh * p;
-  paintTerrain(cv.getContext('2d'), map, 0, 0, mw, mh, p);
+  const cv = document.getElementById('menuBg'); if (!cv || cv._on) return; cv._on = true; const seed = Math.random() * 100; let tm = null, key = '';
+  const paint = () => {
+    const vw = innerWidth, vh = innerHeight, k = vw + 'x' + vh; if (k === key) return; key = k;
+    const css = vh > vw ? Math.max(24, vw / 15) : Math.max(28, Math.min(50, vw / 41)), dpr = Math.min(devicePixelRatio || 1, 1.5), p = Math.round(css * dpr), mw = Math.ceil(vw * 1.1 / css) + 1, mh = Math.ceil(vh * 1.1 / css) + 1;
+    const bi = new Array(mw * mh), tr = new Uint8Array(mw * mh), N = (x, y, s) => vnoise(x + seed, y + seed, s), port = vh > vw;
+    // ріка біля мосту йде рівно, а по краях вигинається; табори стоять на берегах
+    const bx = Math.round(mw * (port ? 0.5 : 0.655)), amp = port ? 1.2 : mh * 0.11, riv = x => mh * (port ? 0.475 : 0.56) - amp * Math.cos((x - bx) * (port ? 0.3 : 0.13)) + 0.35 * Math.sin(x * 0.7 + seed);
+    for (let r = 0; r < mh; r++) for (let c = 0; c < mw; c++) {
+      const i = r * mw + c, n = N(c * 0.11, r * 0.11, 3), n2 = N(c * 0.13, r * 0.13, 5); bi[i] = n > 0.62 ? 2 : n < 0.3 ? 0 : n2 > 0.78 ? 3 : n2 < 0.16 ? 5 : 1;
+      const d = Math.abs(r + 0.5 - riv(c)); const e = Math.min(c, r, mw - 1 - c, mh - 1 - r);
+      if (d < 1.7) tr[i] = 1; else if (d > 5 && (e < 1.2 + 4.2 * N(c * 0.17, r * 0.17, 9) || N(c * 0.16, r * 0.16, 12) > 0.86)) tr[i] = 4;
+    }
+    // міст
+    { const y = riv(bx); for (let c = bx - 1; c <= bx + 1; c++) for (let r = Math.round(y - 2.3); r <= Math.round(y + 1.4); r++) if (r >= 0 && r < mh) tr[r * mw + c] = 2; }
+    // чотири табори
+    const at = (fx, up) => { const x = fx * mw, y = up ? riv(x) - (port ? 5.4 : 6.6) : riv(x) + (port ? 4.8 : 5.4); return [fx, Math.max(3, Math.min(mh - 4.6, y)) / mh]; };
+    const camps = port ? [at(0.24, 1), at(0.77, 1), at(0.23, 0), at(0.78, 0)] : [at(0.46, 1), at(0.85, 1), at(0.5, 0), at(0.84, 0)], cols = ['red', 'blue', 'green', 'yellow'];
+    camps.forEach(([fx, fy]) => { const x = Math.round(fx * mw), y = Math.round(fy * mh); for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const c = x + dx, r = y + dy; if (c < 0 || r < 0 || c >= mw || r >= mh || dx * dx + dy * dy > 18) continue; const i = r * mw + c; if (tr[i] === 4) tr[i] = 0; if (dx * dx + dy * dy < 10) bi[i] = 1; } });
+    const map = { W: mw, H: mh, biomes: bi, terr: tr, base: buildTerrainBase(bi, mw, mh, tr) }; const off = document.createElement('canvas'); off.width = mw * p; off.height = mh * p; const g = off.getContext('2d');
+    paintTerrain(g, map, 0, 0, mw, mh, p);
+    const things = []; camps.forEach(([fx, fy], i) => { const x = Math.round(fx * mw), y = Math.round(fy * mh), C = cols[i], f = i % 2 ? -1 : 1; things.push([C + '_guild', x, y, 3.1], [C + '_tower', x + 2.4 * f, y + 1.3, 1.9], [C + '_barn', x - 2.4 * f, y + 0.8, 2.1], [C + '_farm', x - 0.4, y + 2.6, 1.9], [C + '_flag', x + 2 * f, y - 1.5, 1.6], [C + '_sword', x + 3.4 * f, y + 2.6, 1.25], [C + '_archer', x + 2.5 * f, y + 3.2, 1.2], [C + '_spear', x + 4.3 * f, y + 3, 1.1]); });
+    things.sort((a, b) => a[2] - b[2]); let left = things.length; const ims = things.map(([n]) => { const im = new Image(); im.onload = im.onerror = () => { if (--left === 0) done(); }; im.src = 'assets/' + n + '.webp'; return im; });
+    const done = () => {
+      if (key !== k) return;
+      things.forEach(([n, x, y, z], i) => { const im = ims[i]; if (!im.naturalWidth) return; const h = z * p, w = h * im.naturalWidth / im.naturalHeight, X = (x + 0.5) * p, Y = (y + 0.5) * p; g.fillStyle = 'rgba(0,0,0,.34)'; g.beginPath(); g.ellipse(X + p * 0.12, Y + h * 0.3, w * 0.46, h * 0.16, 0, 0, 7); g.fill(); g.drawImage(im, X - w / 2, Y - h * 0.62, w, h); });
+      cv.width = off.width; cv.height = off.height; cv.style.width = mw * css + 'px'; cv.style.height = mh * css + 'px'; cv.getContext('2d').drawImage(off, 0, 0); off.width = 0; document.body.classList.add('bgready');
+    };
+  };
+  paint(); addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(() => { if (!document.body.classList.contains('ingame')) paint(); }, 250); });
 }

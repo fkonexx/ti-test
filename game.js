@@ -1,6 +1,6 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.0 — ігрова логіка (без мережі)
-//  Карта з рікою Златою й трьома мостами, гільдія з рівнями 1–20,
+//  ЧОТИРИ ІМПЕРІЇ 9.1 — ігрова логіка (без мережі)
+//  Випадкова долина серед гір, ріка Злата й три мости, гільдія з рівнями 1–20,
 //  дерево перків, Плац/Зодчівня/Застава/Хутір, монстри, дари ріки,
 //  квести, зима. Сервер лише передає команди й стан.
 // ============================================================
@@ -13,7 +13,7 @@ const PEACE_TIME = 90;
 const DAY_CYCLE = 110, DAY_LEN = 70;
 const WINTER = { w: 1200, b: 1500, c: 1800 };          // зима · хуртовина · велика стужа
 const LVL_CAP = 20, PEAK = 12;
-const TIERS = [2, 4, 6, 8, 10, 12];
+const TIERS = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 const SEP = 0.8;
 const REPAIR_DELAY = 60, REPAIR_PER_SEC = 10 / 60;
 const SCOUT_RESPAWN = 120;
@@ -84,13 +84,13 @@ const BIOME_MULT = [
   { mine: 0.75, lumber: 2.0, farm: 0.75 }, { mine: 0.75, lumber: 1.0, farm: 2.0 }, { mine: 2.0, lumber: 0.75, farm: 0.75 }, { mine: 1.0, lumber: 1.0, farm: 1.0 },
 ];
 
-// ---- перки: 4 гілки × 6 віх (рівні 2, 4, 6, 8, 10 — активне вміння, 12 — вершина) ----
+// ---- перки: 4 гілки × 10 віх: рівні 2–8, 10 — активне вміння, 12 — вершина, 14–20 — легендарні ----
 const BRANCHES = ['war', 'eng', 'def', 'eco'];
 const PERKS = {
-  war: ['steel', 'march', 'veterans', 'druzhyna', 'warcry', 'legion'],
-  eng: ['carpenters', 'siegeschool', 'heavyshot', 'fieldshop', 'rockfall', 'siegemasters'],
-  def: ['masonry', 'watch', 'militia', 'unbreakable', 'bulwark', 'ancestors'],
-  eco: ['fertile', 'granaries', 'hunters', 'tradehouse', 'mercenaries', 'goldenage'],
+  war: ['steel', 'march', 'veterans', 'druzhyna', 'warcry', 'legion', 'blades', 'medics', 'bloodlust', 'champions'],
+  eng: ['carpenters', 'siegeschool', 'heavyshot', 'fieldshop', 'rockfall', 'siegemasters', 'axles', 'longrange', 'overclock', 'wreckers'],
+  def: ['masonry', 'watch', 'militia', 'unbreakable', 'bulwark', 'ancestors', 'bogs', 'beacons', 'stoneskin', 'laststand'],
+  eco: ['fertile', 'granaries', 'hunters', 'tradehouse', 'mercenaries', 'goldenage', 'harvest', 'levy', 'treasury', 'winterstock'],
 };
 const ABILITIES = new Set(['warcry', 'rockfall', 'bulwark', 'mercenaries']);
 
@@ -145,107 +145,164 @@ function winterPhase(s) { const w = s.wt; return s.t >= w.c ? 3 : s.t >= w.b ? 2
 function isNight(s) { return (s.t % DAY_CYCLE) >= DAY_LEN; }
 
 // ============================================================
-//  карта: ріка Злата, Золота коса, три мости
+//  карта 9.1: долина неправильної форми серед гір.
+//  Ріка Злата тече в будь-якому напрямку (вертикально, горизонтально, навскоси),
+//  Золота коса зсунута від центру, хребти й озерця ховають закутки, старти — випадкові, але рівні.
+//  terr: 0 суша · 1 вода · 2 міст · 3 острів · 4 гори
 // ============================================================
-const CY = Math.floor(H / 2);
-function riverX(y) {
-  const base = W / 2 + 4 * Math.sin(y * 0.06) + 2 * Math.sin(y * 0.15 + 1.3);
-  const k = clamp((Math.abs(y - CY) - 12) / 10, 0, 1);                // біля центру ріка рівна — під острів
-  return W / 2 + (base - W / 2) * k;
+const INF = 1e9;
+function passT(t) { return t !== 1 && t !== 4; }
+// відстані по прохідних клітинках до будь-якого з джерел (кроки 10/14, без зрізання кутів)
+const NB = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
+function distField(terr, src) {
+  const D = new Int32Array(W * H).fill(INF); const B = Array.from({ length: 15 }, () => []); let left = 0;
+  for (const i of src) if (passT(terr[i]) && D[i] !== 0) { D[i] = 0; B[0].push(i); left++; }
+  for (let d = 0; left > 0; d++) {
+    const q = B[d % 15];
+    while (q.length) {
+      const i = q.pop(); left--; if (D[i] !== d) continue;
+      const x = i % W, y = (i / W) | 0;
+      for (let k = 0; k < 8; k++) {
+        const nx = x + NB[k][0], ny = y + NB[k][1]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx; if (!passT(terr[j])) continue;
+        if (k > 3 && (!passT(terr[y * W + nx]) || !passT(terr[ny * W + x]))) continue;
+        const nd = d + NB[k][2]; if (nd < D[j]) { D[j] = nd; B[nd % 15].push(j); left++; }
+      }
+    }
+  }
+  return D;
 }
-function buildTerrain() {
-  const terr = new Uint8Array(W * H);                                // 0 суша · 1 вода · 2 міст · 3 острів
+function genShape() {
+  const cx = W / 2 + rnd(-9, 9), cy = Math.round(H / 2 + rnd(-12, 12));
+  const slope = rnd(0.1, 0.75) * (Math.random() < 0.5 ? -1 : 1), a1 = rnd(3, 8), f1 = rnd(0.045, 0.08), p1 = rnd(0, 6.3), a2 = rnd(1, 2.6), f2 = rnd(0.12, 0.18), p2 = rnd(0, 6.3);
+  const rx = (y) => { const dy = y - cy, ad = Math.abs(dy); let k = clamp((ad - 12) / 16, 0, 1); k = k * k * (3 - 2 * k); return clamp(cx + k * (slope * Math.sign(dy) * (ad - 12) + a1 * Math.sin(f1 * y + p1) + a2 * Math.sin(f2 * y + p2)), 14, W - 14); };
+  const rd = (x, y) => Math.abs(x + 0.5 - rx(y)) / Math.sqrt(1 + Math.min(2, (rx(y + 1) - rx(y - 1)) ** 2 / 4));   // відстань до русла
+  const terr = new Uint8Array(W * H);
+  // контур долини: коло з випадковими «пелюстками» + дрібна нерівність краю
+  const hs = [2, 3, 4, 5, 7].map((k, i) => ({ k, a: rnd(0.4, 1) * [8, 8, 6, 4, 2.5][i], p: rnd(0, 6.3) }));
+  const inside = (x, y) => { const dx = x + 0.5 - W / 2, dy = y + 0.5 - H / 2, th = Math.atan2(dy, dx); let r = 63; for (const h of hs) r += h.a * Math.cos(h.k * th + h.p); return Math.hypot(dx, dy) < r && x > 2 && y > 2 && x < W - 3 && y < H - 3; };
   for (let y = 0; y < H; y++) {
-    const rx = riverX(y), dy = Math.abs(y - CY);
+    const dy = Math.abs(y - cy);
     for (let x = 0; x < W; x++) {
-      const d = Math.abs(x + 0.5 - rx); let t = 0;
+      const d = rd(x, y); let t = inside(x, y) ? 0 : 4;
       if (dy <= 6) { if (d < 4.5) t = 3; else if (d < 7.5) t = 1; }
-      else if (dy <= 10) { const hw = 2 + 5.5 * (1 - (dy - 6) / 4); if (d < hw) t = 1; }
+      else if (dy <= 10) { if (d < 2 + 5.5 * (1 - (dy - 6) / 4)) t = 1; }
       else if (d < 2) t = 1;
       terr[y * W + x] = t;
     }
   }
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : terr[y * W + x];
+  // ---- мости ----
+  const spans = (y) => { const sp = []; let x = 0; while (x < W) { if (at(x, y) === 1) { const a = x; while (at(x, y) === 1) x++; sp.push([a, x - 1]); } else x++; } return sp; };
   const bridges = [];
-  const rowSpans = (y) => { const sp = []; let x = 0; while (x < W) { if (terr[y * W + x] === 1) { const a = x; while (x < W && terr[y * W + x] === 1) x++; sp.push([a, x - 1]); } else x++; } return sp; };
-  const mk = (by) => {
-    const spans = rowSpans(by);
-    for (let [a, b] of spans) {
-      // рівний прямокутник на 3 ряди: охоплює воду всіх трьох рядів
-      for (let y = by - 1; y <= by + 1; y++) for (const [a2, b2] of rowSpans(y)) if (b2 >= a - 2 && a2 <= b + 2) { a = Math.min(a, a2); b = Math.max(b, b2); }
-      for (let y = by - 1; y <= by + 1; y++) for (let x = a; x <= b; x++) if (x >= 0 && x < W && terr[y * W + x] !== 3) terr[y * W + x] = 2;
-      const wa = { x: a - 1, y: by }, eb = { x: b + 1, y: by };
-      bridges.push({ id: bridges.length, y: by, x0: a, x1: b, a: wa, b: eb });
+  const mk = (by, main) => {
+    for (let [a, b] of spans(by)) {
+      for (let y = by - 1; y <= by + 1; y++) for (const [a2, b2] of spans(y)) if (b2 >= a - 2 && a2 <= b + 2) { a = Math.min(a, a2); b = Math.max(b, b2); }
+      for (let y = by - 1; y <= by + 1; y++) for (let x = a; x <= b; x++) if (terr[y * W + x] !== 3) terr[y * W + x] = 2;
+      bridges.push({ id: bridges.length, main, a: { x: a - 1, y: by }, b: { x: b + 1, y: by }, x: Math.round((a + b) / 2), y: by });
     }
   };
-  mk(32); mk(CY); mk(H - 32);
-  const side = (x, y) => { const t = terr[y * W + x]; if (t === 3) return 2; if (t === 0) return x < riverX(y) ? 0 : 1; return -1; };
-  for (const br of bridges) { br.a.side = side(br.a.x, br.a.y); br.b.side = side(br.b.x, br.b.y); }
-  const nobuild = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) if (terr[i] === 1 || terr[i] === 2) nobuild[i] = 1;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terr[y * W + x] === 2) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const c = x + dx, r = y + dy; if (c >= 0 && c < W && r >= 0 && r < H) nobuild[r * W + c] = 1; }
-  return { terr, bridges, nobuild };
+  const open = (by) => { const sp = spans(by); if (sp.length !== 1) return false; const [a, b] = sp[0]; if (b - a > 9) return false; for (let y = by - 3; y <= by + 3; y++) for (let k = 1; k <= 8; k++) { if (k < 3 && (y < by - 1 || y > by + 1)) continue; if (at(a - k, y) === 4 || at(b + k, y) === 4) return false; } return true; };
+  mk(cy, true);
+  for (const sgn of [-1, 1]) {
+    const cand = []; for (let d = 24; d <= 44; d++) { const by = cy + sgn * d; if (by > 8 && by < H - 9 && open(by)) cand.push(by); }
+    if (!cand.length) return null; mk(cand[(Math.random() * cand.length) | 0], false);
+  }
+  // ---- хребти та озерця всередині долини ----
+  const far = (x, y, d) => rd(x, y) > d && Math.hypot(x - cx, y - cy) > 16 && bridges.every(b => Math.hypot(b.x - x, b.y - y) > 13);
+  const ridges = 8 + (Math.random() * 4 | 0);
+  for (let k = 0; k < ridges; k++) {
+    let x = rnd(10, W - 10), y = rnd(10, H - 10), a = rnd(0, 6.3); const len = 7 + Math.random() * 11, th = rnd(1.2, 2.3);
+    for (let i = 0; i < len; i++) {
+      const R = th * (0.75 + 0.4 * Math.sin(i / len * Math.PI));
+      for (let yy = Math.floor(y - 3); yy <= y + 3; yy++) for (let xx = Math.floor(x - 3); xx <= x + 3; xx++) if (at(xx, yy) === 0 && Math.hypot(xx - x, yy - y) < R && far(xx, yy, 7)) terr[yy * W + xx] = 4;
+      a += rnd(-0.45, 0.45); x += Math.cos(a) * 1.2; y += Math.sin(a) * 1.2;
+    }
+  }
+  for (let k = 0; k < 3; k++) { const x = rnd(14, W - 14), y = rnd(14, H - 14), rX = rnd(2, 3.8), rY = rnd(1.8, 3.2); if (!far(x, y, 11)) continue; for (let yy = Math.floor(y - 5); yy <= y + 5; yy++) for (let xx = Math.floor(x - 5); xx <= x + 5; xx++) if (at(xx, yy) === 0 && ((xx - x) / rX) ** 2 + ((yy - y) / rY) ** 2 < 1) terr[yy * W + xx] = 1; }
+  // ---- недосяжні клаптики стають горами ----
+  const D = distField(terr, [bridges[0].a.y * W + bridges[0].a.x]); const area = [0, 0];
+  for (const b of bridges) if (D[b.a.y * W + b.a.x] >= INF || D[b.b.y * W + b.b.x] >= INF) return null;
+  const side = new Int8Array(W * H).fill(-1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (terr[i] === 0 && D[i] >= INF) terr[i] = 4; if (terr[i] === 3) side[i] = 2; else if (terr[i] === 0) { side[i] = x + 0.5 < rx(y) ? 0 : 1; area[side[i]]++; } }
+  if (Math.min(area[0], area[1]) < 3300 || Math.min(area[0], area[1]) / Math.max(area[0], area[1]) < 0.62) return null;
+  // ---- береги для дарів ріки: пари клітинок навпроти ----
+  const banks = [];
+  for (let y = 5; y < H - 5; y++) { if (Math.abs(y - cy) < 13 || bridges.some(b => Math.abs(b.y - y) < 5)) continue; const sp = spans(y).filter(([a, b]) => rx(y) >= a - 2 && rx(y) <= b + 3); if (sp.length !== 1) continue; const [a, b] = sp[0]; if (at(a - 1, y) === 0 && at(b + 1, y) === 0) banks.push([{ x: a - 1, y }, { x: b + 1, y }]); }
+  if (banks.length < 12) return null;
+  let M = { terr, side, bridges, banks, island: { x: Math.round(cx), y: cy } };
+  // половина карт — ріка «горизонтальна»: міняємо осі місцями
+  if (Math.random() < 0.5) {
+    const T = (arr, C) => { const o = new C(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[x * W + y] = arr[y * W + x]; return o; }; const f = p => ({ x: p.y, y: p.x });
+    M = { terr: T(terr, Uint8Array), side: T(side, Int8Array), bridges: bridges.map(b => ({ id: b.id, main: b.main, a: f(b.a), b: f(b.b), x: b.y, y: b.x })), banks: banks.map(p => p.map(f)), island: f(M.island) };
+  }
+  M.nobuild = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = M.terr[y * W + x]; if (t === 1 || t === 4) M.nobuild[y * W + x] = 1; if (t === 2) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const c = x + dx, r = y + dy; if (c >= 0 && c < W && r >= 0 && r < H) M.nobuild[r * W + c] = 1; } }
+  return M;
 }
-function terrAt(s, x, y) { const c = Math.round(x), r = Math.round(y); if (c < 0 || c >= W || r < 0 || r >= H) return 1; return s.terr[r * W + c]; }
-function isWater(s, x, y) { return terrAt(s, x, y) === 1; }
-function sideAt(s, x, y) { const c = clamp(Math.round(x), 0, W - 1), r = clamp(Math.round(y), 0, H - 1); const t = s.terr[r * W + c]; if (t === 3) return 2; if (t === 0) return c < riverX(r) ? 0 : 1; return -1; }
-function bridgeAt(s, x, y) { for (const br of s.bridges) if (Math.abs(y - br.y) <= 1.7 && x >= br.x0 - 0.7 && x <= br.x1 + 0.7) return br; return null; }
+// ---- старти: випадкові закутки, але з рівною дорогою до мосту й достатньо далеко одне від одного ----
+function pickSpawns(M, n) {
+  const { terr, side } = M, S = new Int32Array((W + 1) * (H + 1)), Mt = new Int32Array((W + 1) * (H + 1)), Wt = new Int32Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = terr[y * W + x], j = (y + 1) * (W + 1) + x + 1; const f = (A, v) => { A[j] = v + A[j - 1] + A[j - W - 1] - A[j - W - 2]; }; f(S, t === 0 ? 1 : 0); f(Mt, t === 4 ? 1 : 0); f(Wt, t === 1 || t === 2 ? 1 : 0); }
+  const sum = (A, x, y, r) => { const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(W, x + r + 1), y1 = Math.min(H, y + r + 1), Q = W + 1; return A[y1 * Q + x1] - A[y0 * Q + x1] - A[y1 * Q + x0] + A[y0 * Q + x0]; };
+  const DB = distField(terr, M.bridges.flatMap(b => [b.a.y * W + b.a.x, b.b.y * W + b.b.x]));
+  const cand = [[], []];
+  for (let y = 9; y < H - 9; y++) for (let x = 9; x < W - 9; x++) { const sd = side[y * W + x]; if (sd !== 0 && sd !== 1) continue; if (sum(S, x, y, 4) < 81 || sum(S, x, y, 7) < 190 || sum(Wt, x, y, 10) > 0) continue; cand[sd].push({ cx: x, cy: y, sd, db: DB[y * W + x] / 10, nook: Math.min(1, sum(Mt, x, y, 13) / 160) }); }
+  const flip = Math.random() < 0.5 ? 1 : 0, sides = (n === 3 ? [0, 0, 1] : n >= 4 ? [0, 0, 1, 1] : [0, 1]).map(v => v ^ flip).slice(0, n);
+  if (sides.some(v => cand[v].length < 25)) return null;
+  for (let relax = 0; relax < 4; relax++) {
+    let best = null, bs = -1; const minD = (n === 2 ? 58 : 44) - relax * 5, tol = 9 + relax * 6;
+    for (let k = 0; k < 500; k++) {
+      const set = sides.map(v => cand[v][(Math.random() * cand[v].length) | 0]); let ok = true;
+      for (let i = 0; i < n && ok; i++) for (let j = i + 1; j < n; j++) if (dist(set[i].cx, set[i].cy, set[j].cx, set[j].cy) < minD) { ok = false; break; }
+      if (!ok) continue; const ds = set.map(c => c.db); if (Math.max(...ds) - Math.min(...ds) > tol) continue;
+      const sc = Math.random() + set.reduce((a, c) => a + c.nook, 0) / n * 0.8; if (sc > bs) { bs = sc; best = set; }
+    }
+    if (best) { for (let i = n - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [best[i], best[j]] = [best[j], best[i]]; } return best; }
+  }
+  return null;
+}
+function buildMap(n) { for (let k = 0; k < 400; k++) { const M = genShape(); if (!M) continue; const sp = pickSpawns(M, n); if (sp) { M.spawns = sp; return M; } } throw new Error('карту не згенеровано'); }
+
+function terrAt(s, x, y) { const c = Math.round(x), r = Math.round(y); if (c < 0 || c >= W || r < 0 || r >= H) return 4; return s.terr[r * W + c]; }
+function isBlocked(s, x, y) { return !passT(terrAt(s, x, y)); }                 // вода або гори
+function sideAt(s, x, y) { return s.side[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)]; }
 function onIsland(s, x, y) { return terrAt(s, x, y) === 3; }
-// найближча суша (якщо тапнули у воду)
+// найближча прохідна клітинка (якщо тапнули у воду чи гори)
 function nearestLand(s, x, y) {
   const c = clamp(Math.round(x), 0, W - 1), r = clamp(Math.round(y), 0, H - 1);
-  if (s.terr[r * W + c] !== 1) return [x, y];
-  for (let rad = 1; rad < 12; rad++) { let best = null, bd = 1e9; for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) { const cc = c + dx, rr = r + dy; if (cc < 0 || cc >= W || rr < 0 || rr >= H) continue; if (s.terr[rr * W + cc] === 1) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [cc, rr]; } } if (best) return best; }
+  if (passT(s.terr[r * W + c])) return [x, y];
+  for (let rad = 1; rad < W; rad++) { let best = null, bd = 1e9; for (let dy = -rad; dy <= rad; dy++) { const st = Math.abs(dy) === rad ? 1 : 2 * rad; for (let dx = -rad; dx <= rad; dx += st) { const cc = c + dx, rr = r + dy; if (cc < 0 || cc >= W || rr < 0 || rr >= H || !passT(s.terr[rr * W + cc])) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [cc, rr]; } } } if (best) return best; }
   return [x, y];
 }
-// ---- навігація: граф видимості (кінці мостів + точки обходу вздовж берегів) ----
+// ---- навігація: поле відстаней до цілі (спільне для всього загону, кеш 48 цілей) + «зрізання» по прямій видимості ----
 function los(terr, ax, ay, bx, by) {
-  const d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / 0.4));
-  for (let i = 0; i <= n; i++) { const x = Math.round(ax + (bx - ax) * i / n), y = Math.round(ay + (by - ay) * i / n); if (x < 0 || x >= W || y < 0 || y >= H) return false; if (terr[y * W + x] === 1) return false; }
+  const d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / 0.3));
+  for (let i = 0; i <= n; i++) { const x = Math.round(ax + (bx - ax) * i / n), y = Math.round(ay + (by - ay) * i / n); if (x < 0 || x >= W || y < 0 || y >= H) return false; if (!passT(terr[y * W + x])) return false; }
   return true;
 }
-function buildNav(terr, bridges) {
-  const nodes = [];
-  const okCell = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = x + dx, r = y + dy; if (c < 0 || c >= W || r < 0 || r >= H || terr[r * W + c] === 1) return false; } return true; };
-  const add = (x, y, out) => { x = Math.round(x); y = Math.round(y); for (let k = 0; k < 6 && !okCell(x, y); k++) x += out; if (okCell(x, y)) nodes.push({ x, y }); };
-  for (const br of bridges) { nodes.push({ x: br.a.x, y: br.a.y }); nodes.push({ x: br.b.x, y: br.b.y }); }
-  for (let y = 2; y < H - 1; y += 6) { if (Math.abs(y - CY) <= 11) continue; add(riverX(y) - 4.5, y, -1); add(riverX(y) + 4.5, y, 1); }
-  add(riverX(H - 2) - 4.5, H - 2, -1); add(riverX(H - 2) + 4.5, H - 2, 1);
-  const rc = riverX(CY);
-  for (const dy of [-12, -6, 0, 6, 12]) { add(rc - 10, CY + dy, -1); add(rc + 10, CY + dy, 1); }
-  add(rc, CY - 4, 0); add(rc, CY + 4, 0);
-  const n = nodes.length, adj = nodes.map(() => []);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = nodes[i], b = nodes[j]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > 60) continue; if (los(terr, a.x, a.y, b.x, b.y)) { adj[i].push([j, d]); adj[j].push([i, d]); } }
-  return { nodes, adj };
+function fieldTo(s, dx, dy) {
+  const key = clamp(Math.round(dy), 0, H - 1) * W + clamp(Math.round(dx), 0, W - 1); const M = s._fields || (s._fields = new Map());
+  let F = M.get(key); if (F) { M.delete(key); M.set(key, F); return F; }
+  F = distField(s.terr, [key]); M.set(key, F); if (M.size > 48) M.delete(M.keys().next().value); return F;
 }
-function routeStep(s, x, y, dx, dy) {
-  const qx = Math.round(x), qy = Math.round(y);                  // перевірки видимості — від центру своєї клітинки (біля води точна позиція «чіпляє» воду)
-  if (los(s.terr, x, y, dx, dy) || los(s.terr, qx, qy, dx, dy)) return [dx, dy];
-  const { nodes, adj } = s.nav; const N = nodes.length;
-  const D = new Float64Array(N).fill(1e9), prev = new Int16Array(N).fill(-2), done = new Uint8Array(N);
-  for (let i = 0; i < N; i++) { const nd = nodes[i]; const d = Math.hypot(nd.x - x, nd.y - y); if (d < 70 && (los(s.terr, x, y, nd.x, nd.y) || los(s.terr, qx, qy, nd.x, nd.y))) { D[i] = d; prev[i] = -1; } }
-  if (!D.some(v => v < 1e9)) { let ni = -1, nd = 1e9; for (let i = 0; i < N; i++) { const d = Math.hypot(nodes[i].x - x, nodes[i].y - y); if (d < nd && sideAt(s, nodes[i].x, nodes[i].y) === sideAt(s, qx, qy)) { nd = d; ni = i; } } if (ni >= 0) { D[ni] = nd; prev[ni] = -1; } }
-  let best = -1, bc = 1e9;
-  for (let it = 0; it < N; it++) {
-    let u = -1, bd = 1e9; for (let i = 0; i < N; i++) if (!done[i] && D[i] < bd) { bd = D[i]; u = i; }
-    if (u < 0 || bd >= bc) break; done[u] = 1; const nu = nodes[u];
-    const toD = Math.hypot(nu.x - dx, nu.y - dy);
-    if (D[u] + toD < bc && los(s.terr, nu.x, nu.y, dx, dy)) { bc = D[u] + toD; best = u; }
-    for (const [v, w] of adj[u]) if (!done[v] && D[u] + w < D[v]) { D[v] = D[u] + w; prev[v] = u; }
+function routeStep(s, x, y, dx, dy, stuck) {
+  if (!stuck && los(s.terr, x, y, dx, dy)) return [dx, dy];
+  const F = fieldTo(s, dx, dy); let c = clamp(Math.round(x), 0, W - 1), r = clamp(Math.round(y), 0, H - 1);
+  if (F[r * W + c] >= INF) return [dx, dy];
+  let best = null;
+  for (let k = 0; k < 26; k++) {
+    let bi = -1, bd = F[r * W + c];
+    for (let q = 0; q < 8; q++) { const nx = c + NB[q][0], ny = r + NB[q][1]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; if (q > 3 && (!passT(s.terr[r * W + nx]) || !passT(s.terr[ny * W + c]))) continue; const v = F[ny * W + nx]; if (v < bd) { bd = v; bi = q; } }
+    if (bi < 0) break; c += NB[bi][0]; r += NB[bi][1];
+    if (!best) { best = [c, r]; if (stuck) break; } else if (los(s.terr, x, y, c, r)) best = [c, r]; else if (k > 6) break;
   }
-  if (best < 0) return [dx, dy];
-  let first = best; while (prev[first] >= 0) first = prev[first];
-  const f = nodes[first];
-  if (Math.hypot(f.x - x, f.y - y) < 0.5) { // стоїмо на вузлі — беремо наступний на шляху
-    let k = best, nx = -1; while (k >= 0 && prev[k] >= 0) { nx = k; k = prev[k]; if (k === first) break; }
-    if (nx >= 0 && nx !== first) return [nodes[nx].x, nodes[nx].y];
-    return [dx, dy];
-  }
-  return [f.x, f.y];
+  return best || [dx, dy];
 }
 function routeCached(s, u, dx, dy) {
   const c = u._rt;
-  if (c && c.dx === dx && c.dy === dy && s.t - c.at < 0.6 && Math.hypot(c.wx - u.x, c.wy - u.y) > 0.6) return [c.wx, c.wy];
-  const wp = routeStep(s, u.x, u.y, dx, dy);
+  if (c && c.dx === dx && c.dy === dy && s.t - c.at < 0.6 && Math.hypot(c.wx - u.x, c.wy - u.y) > 0.35) return [c.wx, c.wy];
+  const wp = routeStep(s, u.x, u.y, dx, dy, u._stuck > 0); if (u._stuck > 0) u._stuck--;
   u._rt = { dx, dy, wx: wp[0], wy: wp[1], at: s.t };
   return wp;
 }
@@ -257,23 +314,12 @@ function generateBiomes(spawns, terr) {
   for (let i = 0; i < 40; i++) seeds.push({ x: Math.random() * W, y: Math.random() * H, b: i % 3 });
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { let best = 1e9, b = 1; for (const s of seeds) { const d = (s.x - c) ** 2 + (s.y - r) ** 2; if (d < best) { best = d; b = s.b; } } g[r * W + c] = b; }
   // біля кожної гільдії — по клаптю кожного базового біому, щоб старт був рівним
-  for (const sp of spawns) { const dir = sp.cx < W / 2 ? -1 : 1; blob(g, terr, sp.cx + 7 * dir, sp.cy - 6, 2, 0); blob(g, terr, sp.cx + 7 * dir, sp.cy + 6, 2, 2); blob(g, terr, sp.cx - 4 * dir, sp.cy - 8, 2, 1); }
-  const far = (x, y, d) => spawns.every(s => dist(s.cx, s.cy, x, y) > d);
-  const place = (biome, count, rad) => { let made = 0, guard = 0; while (made < count && guard++ < 400) { const x = 10 + Math.floor(Math.random() * (W - 20)), y = 10 + Math.floor(Math.random() * (H - 20)); if (far(x, y, 20) && Math.abs(x - riverX(y)) > 8) { blob(g, terr, x, y, rad, biome); made++; } } };
+  for (const sp of spawns) { const a = Math.random() * 6.3; [0, 1, 2].forEach(b => blob(g, terr, Math.round(sp.cx + 6 * Math.cos(a + b * 2.1)), Math.round(sp.cy + 6 * Math.sin(a + b * 2.1)), 2, b)); }
+  const land = (x, y, R) => { for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (terr[(y + dy) * W + x + dx] !== 0) return false; return true; };
+  const place = (biome, count, rad) => { let made = 0, guard = 0; while (made < count && guard++ < 900) { const x = 8 + Math.floor(Math.random() * (W - 16)), y = 8 + Math.floor(Math.random() * (H - 16)); if (land(x, y, 2) && spawns.every(s => dist(s.cx, s.cy, x, y) > 20)) { blob(g, terr, x, y, rad, biome); made++; } } };
   place(3, 4, 2); place(4, 4, 2); place(5, 4, 2);
   for (let i = 0; i < W * H; i++) if (terr[i] === 3) g[i] = 6;
   return g;
-}
-
-// ---- старти: по берегах ----
-function genSpawns(n) {
-  const L = 22, R = W - 23, j = () => Math.round(rnd(-3, 3));
-  let pts;
-  if (n <= 2) pts = [{ cx: L + j(), cy: CY + j() }, { cx: R + j(), cy: CY + j() }];
-  else if (n === 3) pts = [{ cx: L + j(), cy: 30 + j() }, { cx: L + j(), cy: H - 31 + j() }, { cx: R + j(), cy: CY + j() }];
-  else pts = [{ cx: L + j(), cy: 30 + j() }, { cx: R + j(), cy: 30 + j() }, { cx: L + j(), cy: H - 31 + j() }, { cx: R + j(), cy: H - 31 + j() }];
-  if (n === 2 && Math.random() < 0.5) pts.reverse();
-  return pts.slice(0, n);
 }
 
 // ============================================================
@@ -292,7 +338,7 @@ function newPlayer(index) {
   };
 }
 function note(p, text, kind) { p.notes.push({ i: ++p.noteId, t: text, k: kind || '' }); if (p.notes.length > 6) p.notes.shift(); }
-function xpNeed(L) { return L < PEAK ? 100 * L : 1500; }
+function xpNeed(L) { return L < PEAK ? 100 * L : 700; }
 function lvlHpMult(L) { return 1 + 0.05 * (Math.min(L, PEAK) - 1) + 0.03 * Math.max(0, L - PEAK); }
 function lvlProdMult(L) { return 1 + 0.04 * (Math.min(L, PEAK) - 1) + 0.02 * Math.max(0, L - PEAK); }
 function storageCap(s, p) { let n = 0; for (const b of s.buildings) if (b.owner === p.index && b.type === 'storage' && b.hp > 0) n++; return Math.round((CAP_BASE + CAP_STORAGE * n) * (has(p, 'granaries') ? 1.5 : 1)); }
@@ -310,13 +356,13 @@ function addXP(s, p, amt) {
   if (p.lvl >= LVL_CAP) p.xp = Math.min(p.xp, xpNeed(p.lvl) - 1);
 }
 function pickTier(p) { const t = p.picks.length; if (t >= TIERS.length) return -1; return p.lvl >= TIERS[t] ? t : -1; }
-function branchCount(p, br) { return p.picks.filter(b => b === br).length; }
 
 // ---- вартість з урахуванням перків ----
 function unitCost(p, type) {
   const c = Object.assign({}, UNIT[type].cost); let m = 1;
   if (UNIT[type].cls === 'elite' && has(p, 'druzhyna')) m *= 0.8;
   if (UNIT[type].cls === 'siege' && has(p, 'siegeschool')) m *= 0.75;
+  if (has(p, 'levy')) m *= 0.85;
   if (m !== 1) for (const k in c) c[k] = Math.max(1, Math.round(c[k] * m));
   return c;
 }
@@ -341,6 +387,7 @@ function unitMaxHp(p, type, u) {
   if (def.cls === 'std' && p.plac >= 2) m += 0.05;
   if (p.plac >= 6) m += 0.10;
   if (def.cls === 'siege' && has(p, 'siegemasters')) m += 0.5;
+  if (has(p, 'champions')) m += 0.10;
   if (u && u.vet) m += 0.2;
   return Math.round(def.hp * m);
 }
@@ -351,6 +398,7 @@ function buildingMaxHp(p, type) {
   if (p.zod >= 6 && type !== 'guild' && type !== 'outpost') m *= 1.2;
   if ((type === 'wall' || type === 'tower') && has(p, 'masonry')) m *= 1.25;
   if (type === 'outpost' && has(p, 'unbreakable')) m *= 1.4;
+  if (type === 'guild' && has(p, 'laststand')) m *= 1.25;
   if (type === 'flag' && p.dozor >= 5) m *= 1.5;
   return Math.round(BUILD[type].hp * m);
 }
@@ -360,7 +408,7 @@ function relevelUnits(s, p) { for (const u of s.units) { if (u.owner !== p.index
 // ============================================================
 //  створення об'єктів
 // ============================================================
-function claim(s, owner, cx, cy, rad) { for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) { const c = cx + dx, r = cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && s.terr[r * W + c] !== 1) s.grid[r * W + c] = owner; } }
+function claim(s, owner, cx, cy, rad) { for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) { const c = cx + dx, r = cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && passT(s.terr[r * W + c])) s.grid[r * W + c] = owner; } }
 function spawnUnit(s, owner, type, x, y, temp) {
   const p = playerOf(s, owner); const hp = unitMaxHp(p, type);
   const u = { id: s.nextId++, owner, type, x, y, mx: x, my: y, hasCmd: false, hp, maxHp: hp, cd: 0, lastHit: -99, lastAtk: -99, kills: 0, vet: false };
@@ -390,32 +438,38 @@ function addBuilding(s, owner, type, cx, cy, flagId, initial) {
 // ============================================================
 function initGame(playerIdx, opts) {
   opts = opts || {};
-  const map = buildTerrain();
-  const spawns = genSpawns(playerIdx.length);
+  const map = buildMap(playerIdx.length), spawns = map.spawns;
   const s = {
-    W, H, terr: map.terr, bridges: map.bridges, nobuild: map.nobuild, nav: buildNav(map.terr, map.bridges), spawns, biomes: generateBiomes(spawns, map.terr),
+    W, H, terr: map.terr, side: map.side, bridges: map.bridges, banks: map.banks, island: map.island, nobuild: map.nobuild, spawns, biomes: generateBiomes(spawns, map.terr),
     grid: new Array(W * H).fill(-1), units: [], buildings: [], players: [], mobs: [], camps: [], gifts: [], nextId: 1,
     winner: null, t: 0, peace: opts.peace != null ? opts.peace : PEACE_TIME, weather: 'clear', weatherTimer: 40, shots: [], fx: [], feed: [],
     wt: opts.winter || WINTER, xpMul: opts.xpMul || 1, giftT: opts.tutorial ? 10 : 25, phase: 0, tutorial: !!opts.tutorial,
   };
   playerIdx.forEach((pi, i) => {
     const p = newPlayer(pi); if (opts.bots && opts.bots.includes(pi)) p.bot = true; s.players.push(p);
-    const sp = spawns[i]; const gx = sp.cx, gy = sp.cy, dir = gx < W / 2 ? 1 : -1;
-    p.home = { x: gx, y: gy, dir };
+    const gx = spawns[i].cx, gy = spawns[i].cy;
+    // Застава — з боку найближчого мосту; решта — навколо гільдії, рівно через одну вільну клітинку
+    const br = s.bridges.slice().sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0]; const vx = br.x - gx, vy = br.y - gy;
+    const d = Math.abs(vx) >= Math.abs(vy) ? [Math.sign(vx) || 1, 0] : [0, Math.sign(vy) || 1], q = [-d[1], d[0]];
+    p.home = { x: gx, y: gy, dir: d[0] || 1 };
     addBuilding(s, pi, 'guild', gx, gy, null, true);
-    addBuilding(s, pi, 'outpost', gx + 6 * dir, gy, null, true);
-    addBuilding(s, pi, 'farmstead', gx - 3 * dir, gy, null, true);
-    addBuilding(s, pi, 'drill', gx, gy - 3, null, true);
-    addBuilding(s, pi, 'craft', gx, gy + 3, null, true);
-    if (!p.bot) spawnScout(s, pi, gx + dir, gy + 1);
-    // табори монстрів біля кожної гільдії
-    const sg = gy <= CY ? 1 : -1;
-    addCamp(s, 'wolves', clamp(gx + 2 * dir, 4, W - 5), clamp(gy + 12 * sg, 5, H - 6));
-    const bx = Math.round((gx + riverX(gy)) / 2) - 2 * dir;
-    addCamp(s, 'bandits', clamp(bx, 4, W - 5), clamp(gy - 9 * sg, 5, H - 6));
+    addBuilding(s, pi, 'outpost', gx + 2 * d[0], gy + 2 * d[1], null, true);
+    addBuilding(s, pi, 'farmstead', gx - 2 * d[0], gy - 2 * d[1], null, true);
+    addBuilding(s, pi, 'drill', gx + 2 * q[0], gy + 2 * q[1], null, true);
+    addBuilding(s, pi, 'craft', gx - 2 * q[0], gy - 2 * q[1], null, true);
+    if (!p.bot) spawnScout(s, pi, gx + 1, gy + 1);
   });
-  for (const br of s.bridges) { if (br.y !== CY) addCamp(s, 'troll', Math.round((br.x0 + br.x1) / 2), br.y); }
-  addCamp(s, 'guardian', Math.round(riverX(CY)), CY + 3);
+  // табори монстрів: вовки поруч, розбійники далі, ще кілька — у віддалених закутках
+  const D = spawns.map(sp => distField(s.terr, [sp.cy * W + sp.cx]));
+  const spot = (ok) => { for (let k = 0; k < 4000; k++) { const x = 5 + ((Math.random() * (W - 10)) | 0), y = 5 + ((Math.random() * (H - 10)) | 0); if (s.side[y * W + x] !== 0 && s.side[y * W + x] !== 1) continue; let free = true; for (let dy = -1; dy <= 1 && free; dy++) for (let dx = -1; dx <= 1; dx++) if (s.terr[(y + dy) * W + x + dx] !== 0) { free = false; break; } if (free && s.camps.every(c => dist(c.x, c.y, x, y) > 9) && ok(y * W + x)) return [x, y]; } return null; };
+  spawns.forEach((sp, i) => {
+    const others = (j, m) => D.every((F, k) => k === i || F[j] > m);
+    const w = spot(j => D[i][j] > 100 && D[i][j] < 150 && others(j, 200)); if (w) addCamp(s, 'wolves', w[0], w[1]);
+    const b = spot(j => D[i][j] > 170 && D[i][j] < 260 && others(j, 200)); if (b) addCamp(s, 'bandits', b[0], b[1]);
+  });
+  for (let k = 0; k < spawns.length + 1; k++) { const f = spot(j => D.every(F => F[j] > 280)); if (f) addCamp(s, k % 2 ? 'wolves' : 'bandits', f[0], f[1]); }
+  for (const br of s.bridges) if (!br.main) addCamp(s, 'troll', br.x, br.y);
+  addCamp(s, 'guardian', s.island.x, s.island.y + 3);
   return s;
 }
 function addCamp(s, kind, x, y) {
@@ -457,6 +511,12 @@ function eachNear(s, grid, list, x, y, r, fn) {
 // ============================================================
 //  цілі та шкода
 // ============================================================
+// навчання: куди показувати стрілку (вовки, найближчий дар, ворожа Застава або гільдія)
+function tutHint(s, p) {
+  const h = p.home; if (!h) return null; const best = l => l.sort((a, b) => dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y))[0]; const xy = o => o ? { x: Math.round(o.x), y: Math.round(o.y) } : null;
+  const foe = s.buildings.find(b => b.owner !== p.index && b.type === 'outpost') || s.buildings.find(b => b.owner !== p.index && b.type === 'guild');
+  return { w: xy(best(s.mobs.filter(m => m.type === 'wolf').map(m => ({ x: m.x, y: m.y })))), g: xy(best((s.gifts || []).map(g => ({ x: g.x, y: g.y })))), e: foe ? { x: foe.cx, y: foe.cy } : null, op: !!(foe && foe.type === 'outpost') };
+}
 function guildProtected(s, o) { return s.buildings.some(b => b.owner === o && b.type === 'outpost' && b.hp > 0); }
 function nearestEnemyUnit(s, o, x, y, maxR, incScouts) { let best = null, bd = maxR; eachNear(s, 'u', s.units, x, y, maxR, u => { if (u.owner === o || u.hp <= 0 || (u.scout && !incScouts)) return; const d = dist(x, y, u.x, u.y); if (d <= bd) { bd = d; best = { ref: u, x: u.x, y: u.y, dist: d, kind: 'u' }; } }); return best; }
 function nearestEnemyBuilding(s, o, x, y, maxR) { let best = null, bd = maxR; eachNear(s, 'b', s.buildings, x, y, maxR, b => { if (b.owner === o || b.hp <= 0 || b.type === 'landmine') return; if (b.type === 'guild' && guildProtected(s, b.owner)) return; const d = dist(x, y, b.cx, b.cy); if (d <= bd) { bd = d; best = { ref: b, x: b.cx, y: b.cy, dist: d, kind: 'b' }; } }); return best; }
@@ -481,6 +541,8 @@ function unitDamage(s, u, p, t) {
   if (def.cls === 'std' && has(p, 'steel')) m += 0.10;
   if (p.plac >= 4) m += 0.05;
   if (p.plac >= 6) m += 0.10;
+  if (has(p, 'blades')) m += 0.08;
+  if (def.cls === 'siege' && tc === 'bld' && has(p, 'wreckers')) m += 0.2;
   if (u.vet) m += 0.2;
   if (s.t < p.warcryUntil) m += 0.3;
   if (def.cls === 'siege' && tc === 'bld' && has(p, 'heavyshot')) m += 0.25;
@@ -490,6 +552,7 @@ function unitDamage(s, u, p, t) {
 function hasCommanderNear(s, o, x, y) { for (const u of (s._gok ? s._cmds : s.units)) if (u.owner === o && u.type === 'commander' && u.hp > 0 && dist(x, y, u.x, u.y) <= UNIT.commander.aura) return true; return false; }
 function buildingDamage(s, b, t) {
   const def = BUILD[b.type]; let d = def.dmg * CLS.bld[tgtCls(t)];
+  if (b.type === 'guild' && has(playerOf(s, b.owner), 'laststand')) d *= 2;
   if (b.type === 'outpost') { const p = playerOf(s, b.owner); if (has(p, 'unbreakable')) d *= 1.4; if (winterPhase(s) >= 2) d *= 0.75; }
   return d;
 }
@@ -500,6 +563,8 @@ function hit(s, atk, t, dmg, splash, splashPct) {
     const owner = playerOf(s, ref.owner);
     if (ref.type === 'guild' && guildProtected(s, ref.owner)) return;
     if (owner && s.t < owner.bulwarkUntil) dmg *= 0.5;
+    if (has(owner, 'stoneskin')) dmg *= 0.9;
+    if (s.tutorial && ref.owner !== 0) dmg *= 2.5;                              // навчальний ворог слабший: одна хвиля з 12–14 воїнів має впоратись
     const was = ref.hp > 0; ref.hp -= dmg; ref.lastHit = s.t;
     if (ref.type === 'guild' && atk >= 0) addXP(s, playerOf(s, atk), dmg * 0.05 * (winterPhase(s) >= 2 ? 2 : 1));
     if (ref.type === 'outpost') ref._underAttack = s.t;
@@ -542,7 +607,7 @@ function mobDied(s, m) {
   for (const r in k.res) addRes(s, p, r, Math.round(k.res[r] * mul));
   p.qc.camps++; p.campsCleared++; if (c.kind === 'troll') p.qc.trolls++;
   if (c.kind === 'guardian') { p.goldBuffUntil = s.t + 180; pushFeed(s, { k: 'guardian', a: p.index }); note(p, '⚜ Древнього стража здолано: +50% золота з Коси на 3 хв', 'good'); }
-  else note(p, (c.kind === 'wolves' ? '🐺 Вовків' : c.kind === 'bandits' ? '🗡 Розбійників' : '👹 Троля') + ' розбито · +' + Math.round(k.xp * mul) + ' слави', 'good');
+  else note(p, (c.kind === 'wolves' ? '🐺 Вовків' : c.kind === 'bandits' ? '🥷 Розбійників' : '👹 Троля') + ' розбито · +' + Math.round(k.xp * mul) + ' слави', 'good');
 }
 function pushFeed(s, obj) { s.feed.push(Object.assign({ at: s.t }, obj)); if (s.feed.length > 40) s.feed.shift(); }
 
@@ -563,16 +628,17 @@ function avoidSteer(s, u, vx, vy) {
 }
 function moveUnit(s, u, dest, speed, wallCell) {
   if (!dest) return;
-  const wp = isWater(s, u.x, u.y) ? nearestLand(s, u.x, u.y) : routeCached(s, u, dest[0], dest[1]);
+  const inB = isBlocked(s, u.x, u.y);
+  const wp = inB ? nearestLand(s, u.x, u.y) : routeCached(s, u, dest[0], dest[1]);
   const dx = wp[0] - u.x, dy = wp[1] - u.y, d = Math.hypot(dx, dy); if (d <= 0.01) return;
   let dirx = dx / d, diry = dy / d;
-  if (!u.scout && !u.mob) { const st = avoidSteer(s, u, dirx, diry); dirx = st[0]; diry = st[1]; }
+  if (!u.scout && !u.mob && !(u._stuck > 0)) { const st = avoidSteer(s, u, dirx, diry); dirx = st[0]; diry = st[1]; }
   const dstep = Math.min(d, speed * DT);
   let nx = clamp(u.x + dirx * dstep, 0, W - 1), ny = clamp(u.y + diry * dstep, 0, H - 1);
-  const inW = isWater(s, u.x, u.y);
-  const blocked = (x, y) => { if (!inW && isWater(s, x, y)) return true; if (!wallCell) return false; const wo = wallCell.get(Math.round(y) * W + Math.round(x)); return wo != null && wo !== u.owner; };
+  const blocked = (x, y) => { if (!inB && isBlocked(s, x, y)) return true; if (!wallCell) return false; const wo = wallCell.get(Math.round(y) * W + Math.round(x)); return wo != null && wo !== u.owner; };
   if (blocked(nx, ny)) {
-    if (!blocked(nx, u.y)) ny = u.y; else if (!blocked(u.x, ny)) nx = u.x; else return;
+    if (!blocked(nx, u.y) && Math.abs(nx - u.x) > dstep * 0.3) ny = u.y; else if (!blocked(u.x, ny) && Math.abs(ny - u.y) > dstep * 0.3) nx = u.x;
+    else { u._stuck = 3; u._rt = null; return; }                 // вперлися в кут — наступні кроки йдемо строго по центрах клітинок
   }
   u.x = nx; u.y = ny;
 }
@@ -581,7 +647,7 @@ function separate(s) {
   if (s._gok) { for (const a of arr) eachNear(s, 'u', s.units, a.x, a.y, SEP, b => { if (b.id > a.id && !b.scout && b.hp > 0 && b.owner === a.owner) pairs.push(a, b); }); }
   for (let k = 0; k < pairs.length; k += 2) {
     const a = pairs[k], b = pairs[k + 1]; let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-    const push = (o, px, py) => { const nx = clamp(o.x + px, 0, W - 1), ny = clamp(o.y + py, 0, H - 1); if (!isWater(s, nx, ny)) { o.x = nx; o.y = ny; } };
+    const push = (o, px, py) => { const nx = clamp(o.x + px, 0, W - 1), ny = clamp(o.y + py, 0, H - 1); if (!isBlocked(s, nx, ny)) { o.x = nx; o.y = ny; } };
     if (d < SEP && d > 0.0001) { const pp = (SEP - d) * 0.25; dx /= d; dy /= d; push(a, -dx * pp, -dy * pp); push(b, dx * pp, dy * pp); }
     else if (d <= 0.0001) { push(a, -0.05, 0); push(b, 0.05, 0); }
   }
@@ -593,7 +659,7 @@ function separate(s) {
 function barracksOf(s, o) { return s.buildings.filter(b => b.owner === o && b.type === 'barracks' && b.hp > 0); }
 function countType(s, o, t) { let n = 0; for (const b of s.buildings) if (b.owner === o && b.type === t && b.hp > 0) n++; return n; }
 function findB(s, o, t) { return s.buildings.find(b => b.owner === o && b.type === t && b.hp > 0); }
-function armyCap(s, p) { return countType(s, p.index, 'barracks') * ARMY_PER_BARRACKS + Math.max(0, p.lvl - PEAK) + (has(p, 'legion') ? 10 : 0); }
+function armyCap(s, p) { return countType(s, p.index, 'barracks') * ARMY_PER_BARRACKS + Math.max(0, p.lvl - PEAK) + (has(p, 'legion') ? 10 : 0) + (has(p, 'champions') ? 5 : 0); }
 function armyCount(s, o) { let n = 0; for (const u of s.units) if (u.owner === o && !u.scout && !u.temp) n++; for (const b of barracksOf(s, o)) n += (b.queue ? b.queue.length : 0); return n; }
 function hasCommander(s, o) { if (s.units.some(u => u.owner === o && u.type === 'commander')) return true; for (const b of barracksOf(s, o)) if (b.queue && b.queue.some(q => q.type === 'commander')) return true; return false; }
 function flagCount(s, o) { const p = playerOf(s, o); return countType(s, o, 'flag') + (p ? p.flagsOwned : 0); }
@@ -624,7 +690,8 @@ function step(s) {
     if (p.militiaCd > 0) p.militiaCd = Math.max(0, p.militiaCd - DT);
     if (!p.bot && p.scoutRespawn > 0) { p.scoutRespawn -= DT; if (p.scoutRespawn <= 0 && !s.units.some(u => u.owner === p.index && u.scout)) { const g = findB(s, p.index, 'guild'); if (g) spawnScout(s, p.index, g.cx + p.home.dir, g.cy + 1); } }
     const fs = findB(s, p.index, 'farmstead');
-    if (fs) { const r = FARMSTEAD_RATE * (has(p, 'goldenage') ? 3 : 1) * prodWinter * DT; for (const k of ['wood', 'stone', 'food', 'gold']) addRes(s, p, k, r); }
+    if (fs) { const r = FARMSTEAD_RATE * (has(p, 'goldenage') ? 3 : 1) * (has(p, 'winterstock') ? 1 : prodWinter) * DT; for (const k of ['wood', 'stone', 'food', 'gold']) addRes(s, p, k, r); }
+    if (has(p, 'treasury')) addRes(s, p, 'gold', 0.15 * DT);
     // острів
     if (!peace || true) {
       let mine = false, foe = false;
@@ -636,8 +703,9 @@ function step(s) {
   // ---- видобуток ----
   for (const b of s.buildings) {
     if (!b.resKind || b.hp <= 0) continue; const p = playerOf(s, b.owner); if (!p || !p.alive) continue;
-    let r = b.rate * lvlProdMult(p.lvl) * prodWinter;
+    let r = b.rate * lvlProdMult(p.lvl) * (has(p, 'winterstock') ? 1 : prodWinter);
     if (has(p, 'fertile')) r *= 1.15;
+    if (has(p, 'harvest')) r *= 1.10;
     if (b.resKind === 'gold' && s.t < p.goldBuffUntil) r *= 1.5;
     const add = addRes(s, p, b.resKind, r * DT); p.stats.gathered += add; p.qc.gathered += add;
   }
@@ -645,7 +713,7 @@ function step(s) {
   for (const b of s.buildings) {
     if (b.type !== 'barracks' || !b.queue || !b.queue.length || b.hp <= 0) continue;
     const q = b.queue[0]; q.time -= DT;
-    if (q.time <= 0) { const offs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]]; let sx = b.cx, sy = b.cy; for (const [dx, dy] of offs) { const c = b.cx + dx, r = b.cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && s.terr[r * W + c] !== 1) { sx = c; sy = r; break; } } spawnUnit(s, b.owner, q.type, sx, sy); b.queue.shift(); }
+    if (q.time <= 0) { const offs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]]; let sx = b.cx, sy = b.cy; for (const [dx, dy] of offs) { const c = b.cx + dx, r = b.cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && passT(s.terr[r * W + c])) { sx = c; sy = r; break; } } spawnUnit(s, b.owner, q.type, sx, sy); b.queue.shift(); }
   }
   // ---- ремонт ----
   for (const b of s.buildings) {
@@ -670,9 +738,9 @@ function step(s) {
     for (const b of s.buildings) {
       if (b.hp <= 0) continue; b.cd = Math.max(0, b.cd - DT); const def = BUILD[b.type];
       if ((b.type === 'tower' || b.type === 'cannon' || b.type === 'outpost' || b.type === 'guild') && b.cd <= 0) {
-        const p = playerOf(s, b.owner); const rng = def.range + (has(p, 'watch') && b.type === 'tower' ? 1 : 0);
+        const p = playerOf(s, b.owner); const rng = def.range + (has(p, 'watch') && b.type === 'tower' ? 1 : 0) + (has(p, 'longrange') && b.type === 'cannon' ? 1 : 0);
         const t = nearestTarget(s, b.owner, b.cx, b.cy, rng, { noBuild: true, noMobs: true, incScouts: has(p, 'watch') });
-        if (t) { hit(s, b.owner, t, buildingDamage(s, b, t), def.splash || 0, def.splashPct); b.cd = def.cd; s.shots.push({ x: b.cx, y: b.cy, tx: t.x, ty: t.y, k: b.type === 'cannon' ? 'ball' : 'arrow' }); }
+        if (t) { hit(s, b.owner, t, buildingDamage(s, b, t), def.splash || 0, def.splashPct); b.cd = def.cd * (has(p, 'overclock') && (b.type === 'tower' || b.type === 'cannon') ? 0.8 : 1); s.shots.push({ x: b.cx, y: b.cy, tx: t.x, ty: t.y, k: b.type === 'cannon' ? 'ball' : 'arrow' }); }
       }
     }
     // ополчення
@@ -704,8 +772,11 @@ function step(s) {
     const p = playerOf(s, u.owner); if (!p) continue;
     let spd = 1 * speedMul; if (s.t < p.warcryUntil) spd *= 1.3;
     if (has(p, 'march')) { const c = Math.round(u.x), r = Math.round(u.y); if (s.grid[r * W + c] !== u.owner) spd *= 1.15; }
+    { const go = s.grid[Math.round(u.y) * W + Math.round(u.x)]; if (go >= 0 && go !== u.owner && has(playerOf(s, go), 'bogs')) spd *= 0.85; }
     if (u.scout) { if (u.hasCmd) { if (dist(u.x, u.y, u.mx, u.my) <= 0.15) { u.x = u.mx; u.y = u.my; u.hasCmd = false; } else moveUnit(s, u, [u.mx, u.my], (SCOUT_SPEED[p.dozor] || 3.6) * speedMul, wallCell); } pickGifts(s, u, p); continue; }
     const def = UNIT[u.type];
+    if (def.cls === 'siege' && has(p, 'axles')) spd *= 1.25;
+    if (def.cls !== 'siege' && u.hp < u.maxHp && has(p, 'medics') && s.t - u.lastHit > 5 && !(s.t - u.lastAtk < 5)) u.hp = Math.min(u.maxHp, u.hp + DT);
     if (def.cls === 'siege' && has(p, 'fieldshop') && u.hp < u.maxHp && s.buildings.some(b => b.owner === u.owner && b.type === 'flag' && b.hp > 0 && dist(b.cx, b.cy, u.x, u.y) <= 4)) u.hp = Math.min(u.maxHp, u.hp + 3 * DT);
     if (def.support) {
       if (u.hasCmd) { if (dist(u.x, u.y, u.mx, u.my) <= 0.15) { u.x = u.mx; u.y = u.my; u.hasCmd = false; } else moveUnit(s, u, [u.mx, u.my], def.speed * spd, wallCell); }
@@ -717,15 +788,17 @@ function step(s) {
       else moveUnit(s, u, [u.mx, u.my], def.speed * spd, wallCell);
       pickGifts(s, u, p); continue;
     }
-    const reach = Math.max(def.range, def.aggro);
+    const rng = def.range + (u.type === 'catapult' && has(p, 'longrange') ? 1 : 0);
+    const reach = Math.max(rng, def.aggro);
     const t = nearestTarget(s, u.owner, u.x, u.y, reach, { noUnits: u.type === 'ram', noMobs: u.type === 'ram', incScouts: true });
     let attacked = false;
-    if (t && t.dist <= def.range + 0.2 && u.cd <= 0) {
+    if (t && t.dist <= rng + 0.2 && u.cd <= 0) {
       const dmg = unitDamage(s, u, p, t);
       if (dmg > 0) {
         const wasAlive = t.ref.hp > 0;
         hit(s, u.owner, t, dmg, t.kind === 'b' ? 0 : (def.splash || 0), def.splashPct);
         if (wasAlive && t.ref.hp <= 0 && t.kind === 'u') { u.kills++; if (u.kills >= 3 && !u.vet && has(p, 'veterans')) { u.vet = true; const old = u.maxHp; u.maxHp = unitMaxHp(p, u.type, u); u.hp += u.maxHp - old; } }
+        if (wasAlive && t.ref.hp <= 0 && t.kind !== 'b' && has(p, 'bloodlust')) u.hp = Math.min(u.maxHp, u.hp + 15);
         u.cd = def.cd; u.lastAtk = s.t;
         if (def.range > 1.6) s.shots.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, k: u.type === 'mage' ? 'magic' : u.type === 'catapult' ? 'ball' : 'arrow' });
         attacked = true;
@@ -737,10 +810,10 @@ function step(s) {
         if (u.cmdBx != null && def.range > 1.6) {
           const stillB = s.buildings.some(b => b.owner !== u.owner && b.hp > 0 && Math.abs(b.cx - u.cmdBx) < 0.6 && Math.abs(b.cy - u.cmdBy) < 0.6);
           if (!stillB) { u.cmdBx = null; u.cmdBy = null; const d = dist(u.x, u.y, u.mx, u.my); if (d <= 0.15) u.hasCmd = false; else dest = [u.mx, u.my]; }
-          else { const db = dist(u.x, u.y, u.cmdBx, u.cmdBy); if (db <= def.range - 0.3) u.hasCmd = false; else dest = [u.cmdBx, u.cmdBy]; }
+          else { const db = dist(u.x, u.y, u.cmdBx, u.cmdBy); if (db <= rng - 0.3) u.hasCmd = false; else dest = [u.cmdBx, u.cmdBy]; }
         } else { const d = dist(u.x, u.y, u.mx, u.my); if (d <= 0.15) { u.x = u.mx; u.y = u.my; u.hasCmd = false; } else dest = [u.mx, u.my]; }
       }
-      if (!dest && !u.hold && t && t.dist <= def.aggro && t.dist > def.range + 0.1) dest = [t.x, t.y];
+      if (!dest && !u.hold && t && t.dist <= def.aggro && t.dist > rng + 0.1 && los(s.terr, u.x, u.y, t.x, t.y)) dest = [t.x, t.y];
       if (dest) moveUnit(s, u, dest, def.speed * spd, wallCell);
     }
     pickGifts(s, u, p);
@@ -763,7 +836,7 @@ function step(s) {
   s.buildings = s.buildings.filter(b => { if (b.hp > 0) return true; const p = playerOf(s, b.owner); if (p) p.stats.blost++; if (b.type === 'guild') deadGuilds.push(b.owner); if (b.type === 'flag') deadFlags.push(b.id); return false; });
   if (deadFlags.length) s.buildings = s.buildings.filter(b => !(b.flag != null && deadFlags.includes(b.flag)));
   for (const o of deadGuilds) { const p = playerOf(s, o); if (p) p.alive = false; s.units = s.units.filter(u => u.owner !== o); s.buildings = s.buildings.filter(b => b.owner !== o); for (let i = 0; i < W * H; i++) if (s.grid[i] === o) s.grid[i] = -1; pushFeed(s, { k: 'kill', o }); }
-  for (const u of s.units) { if (u.scout || u.temp) continue; const c = Math.round(u.x), r = Math.round(u.y); if (c >= 0 && c < W && r >= 0 && r < H && s.grid[r * W + c] === -1 && s.terr[r * W + c] !== 1) s.grid[r * W + c] = u.owner; }
+  for (const u of s.units) { if (u.scout || u.temp) continue; const c = Math.round(u.x), r = Math.round(u.y); if (c >= 0 && c < W && r >= 0 && r < H && s.grid[r * W + c] === -1 && passT(s.terr[r * W + c])) s.grid[r * W + c] = u.owner; }
 
   const alive = s.players.filter(p => p.alive);
   if (!s.sandbox && s.players.length > 1 && alive.length <= 1) s.winner = alive.length === 1 ? alive[0].index : -1;
@@ -784,7 +857,7 @@ function stepMobs(s) {
     eachNear(s, 'u', s.units, m.x, m.y, def.aggro, u => { if (u.hp <= 0) return; if (dist(u.x, u.y, m.hx, m.hy) > LEASH + 1) return; const d = dist(m.x, m.y, u.x, u.y); if (d <= bd) { bd = d; best = u; } });
     if (best) {
       if (bd <= def.range + 0.2) { if (m.cd <= 0) { const t = { ref: best, x: best.x, y: best.y, kind: 'u' }; const dmg = def.dmg * (UNIT[best.type] && UNIT[best.type].cls === 'siege' ? 1.25 : 1); hit(s, -1, t, dmg, 0); if (def.splash) for (const u of s.units) { if (u === best || u.hp <= 0) continue; if (dist(u.x, u.y, best.x, best.y) <= def.splash) { u.hp -= dmg * 0.5; u.lastHit = s.t; } } m.cd = def.cd; m.lastAtk = s.t; } }
-      else { const nx = m.x + (best.x - m.x) / bd * def.speed * DT, ny = m.y + (best.y - m.y) / bd * def.speed * DT; if (dist(nx, ny, m.hx, m.hy) <= LEASH && !isWater(s, nx, ny)) { m.x = nx; m.y = ny; } }
+      else { const nx = m.x + (best.x - m.x) / bd * def.speed * DT, ny = m.y + (best.y - m.y) / bd * def.speed * DT; if (dist(nx, ny, m.hx, m.hy) <= LEASH && !isBlocked(s, nx, ny)) { m.x = nx; m.y = ny; } }
     } else {
       const d = dist(m.x, m.y, m.hx, m.hy);
       if (d > 0.2) { m.x += (m.hx - m.x) / d * Math.min(d, def.speed * DT); m.y += (m.hy - m.y) / d * Math.min(d, def.speed * DT); }
@@ -795,17 +868,11 @@ function stepMobs(s) {
 
 // ---- дари ріки ----
 function spawnGifts(s) {
-  for (let tries = 0; tries < 20; tries++) {
-    let y = Math.floor(rnd(6, H - 7));
-    if (s.tutorial && s.players[0] && s.players[0].home) y = clamp(Math.round(s.players[0].home.y + rnd(-14, 14)), 6, H - 7);
-    if (Math.abs(y - CY) < 13) continue; if (s.bridges.some(br => Math.abs(br.y - y) < 5)) continue;
-    let xa = -1, xb = -1; for (let x = 0; x < W; x++) if (s.terr[y * W + x] === 1) { if (xa < 0) xa = x; xb = x; }
-    if (xa < 1 || xb > W - 2) continue;
-    const r = Math.random(); const k = r < 0.35 ? 'wood' : r < 0.65 ? 'stone' : r < 0.9 ? 'food' : 'gold'; const amt = { wood: 10, stone: 8, food: 10, gold: 6 }[k];
-    s.gifts.push({ id: s.nextId++, x: xa - 1, y, k, amt, exp: s.t + 60 });
-    s.gifts.push({ id: s.nextId++, x: xb + 1, y, k, amt, exp: s.t + 60 });
-    return;
-  }
+  if (!s.banks.length) return;
+  let pair = s.banks[(Math.random() * s.banks.length) | 0];
+  if (s.tutorial && s.players[0] && s.players[0].home) { const h = s.players[0].home, dd = q => Math.min(dist(q[0].x, q[0].y, h.x, h.y), dist(q[1].x, q[1].y, h.x, h.y)); const near = s.banks.slice().sort((a, b) => dd(a) - dd(b)).slice(0, 10); pair = near[(Math.random() * near.length) | 0]; }
+  const r = Math.random(); const k = r < 0.35 ? 'wood' : r < 0.65 ? 'stone' : r < 0.9 ? 'food' : 'gold'; const amt = { wood: 10, stone: 8, food: 10, gold: 6 }[k];
+  for (const q of pair) s.gifts.push({ id: s.nextId++, x: q.x, y: q.y, k, amt, exp: s.t + 60 });
 }
 function pickGifts(s, u, p) {
   if (!s.gifts.length) return;
@@ -943,7 +1010,6 @@ function command(s, o, cmd) {
   }
   else if (t === 'pickPerk') {
     const tier = pickTier(me); if (tier < 0) return; const br = cmd.branch; if (!BRANCHES.includes(br)) return;
-    if (tier === 5 && branchCount(me, br) < 3) return;
     const id = PERKS[br][tier]; me.picks.push(br); me.perks[id] = true;
     if (ABILITIES.has(id)) me.ability = id;
     relevelUnits(s, me); relevelBuildings(s, me);
@@ -973,10 +1039,11 @@ function command(s, o, cmd) {
 function visibleCells(s, o) {
   const vb = s._vis || (s._vis = []); const vis = vb[o] || (vb[o] = new Uint8Array(W * H)); vis.fill(0);
   const night = isNight(s) ? 0.62 : 1;
-  const mark = (cx, cy, rr) => { const r = Math.max(2, Math.round(rr * night)), r2 = r * r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r2) continue; const c = (cx | 0) + dx, rw = (cy | 0) + dy; if (c >= 0 && c < W && rw >= 0 && rw < H) vis[rw * W + c] = 1; } };
+  const mark = (cx, cy, rr, nn) => { const r = Math.max(2, Math.round(rr * (nn || night))), r2 = r * r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r2) continue; const c = (cx | 0) + dx, rw = (cy | 0) + dy; if (c >= 0 && c < W && rw >= 0 && rw < H) vis[rw * W + c] = 1; } };
   const p = playerOf(s, o); if (!p) return vis; const scoutR = SCOUT_VISION[p.dozor] || 7;
   for (const u of s.units) if (u.owner === o) mark(u.x, u.y, u.scout ? scoutR : 4);
-  for (const b of s.buildings) if (b.owner === o) mark(b.cx, b.cy, b.type === 'guild' ? 7 : b.type === 'outpost' ? 7 : b.type === 'flag' ? FLAG.vision : b.type === 'landmine' ? 0 : 5);
+  const bc = has(p, 'beacons');
+  for (const b of s.buildings) if (b.owner === o) mark(b.cx, b.cy, (b.type === 'guild' ? 7 : b.type === 'outpost' ? 7 : b.type === 'flag' ? FLAG.vision : b.type === 'landmine' ? 0  :5) + (bc && b.type !== 'landmine' ? 2 : 0), bc ? 1 : 0);
   return vis;
 }
 function mineVisible(s, o, mb) { const p = playerOf(s, o); const det = MINE_DETECT[p.dozor] || 0; if (det <= 0) return false; for (const u of s.units) if (u.owner === o && u.scout && dist(u.x, u.y, mb.cx, mb.cy) <= det) return true; return false; }
@@ -1024,6 +1091,7 @@ function serialize(s, o, full, vis) {
       workshop: !!findB(s, o, 'workshop'), market: !!findB(s, o, 'market'), marketCd: Math.ceil(p.marketCd), rate: has(p, 'tradehouse') ? 2 : 3, mines: mineCount(s, o), hasCommander: hasCommander(s, o),
       counts: { farmstead: countType(s, o, 'farmstead'), drill: countType(s, o, 'drill'), craft: countType(s, o, 'craft'), storage: countType(s, o, 'storage'), workshop: countType(s, o, 'workshop'), market: countType(s, o, 'market'), outpost: countType(s, o, 'outpost') },
       buildR: buildRadius(p), costs, quests: { cards: q.cards.map(c => ({ type: c.type, text: c.text })), active: q.active ? { text: q.active.text, type: q.active.type, n: q.active.n, prog: Math.min(q.active.n, Math.floor(p.qc[q.active.k] - q.active.base)), left: Math.max(0, Math.ceil(q.active.until - s.t)) } : null, next: Math.max(0, Math.ceil(q.next - s.t)), reward: 150 + 10 * Math.floor(s.t / 60) },
+      hint: s.tutorial ? tutHint(s, p) : undefined,
       notes: p.notes, found: p.found.map(i => { const e = playerOf(s, i); return e && e.alive && e.home ? { o: i, x: e.home.x, y: e.home.y } : null; }).filter(Boolean),
       goldBuff: Math.max(0, Math.ceil(p.goldBuffUntil - s.t)), giftsTaken: p.giftsTaken, camps: p.campsCleared,
     },
@@ -1039,5 +1107,5 @@ function chooseWinner(s) { const st = buildStats(s); st.sort((a, b) => (b.alive 
 
 module.exports = {
   W, H, COLORS, TICK_MS, DT, PEACE_TIME, WINTER, UNIT, BUILD, PERKS, BRANCHES, TIERS, CAMP, MOB,
-  initGame, step, command, visibleCells, los, nearestLand, serialize, gridFor, buildStats, chooseWinner, checkDiscovery, playerOf, addXP, riverX, routeStep, sideAt,
+  initGame, step, command, visibleCells, los, nearestLand, buildMap, distField, isBlocked, serialize, gridFor, buildStats, chooseWinner, checkDiscovery, playerOf, addXP, routeStep, sideAt,
 };

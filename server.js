@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.0 — сервер (мережа, кімнати, акаунти)
+//  ЧОТИРИ ІМПЕРІЇ 9.1 — сервер (мережа, кімнати, акаунти)
 //  Уся ігрова логіка — у game.js
 // ============================================================
 const express = require('express');
@@ -13,6 +13,7 @@ const G = require('./game');
 const app = express();
 app.use(express.static(__dirname, { setHeaders(res, p) { if (/[\\/](assets|music)[\\/]/.test(p)) res.setHeader('Cache-Control', 'public, max-age=604800'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/sprites.json', (req, res) => { let l = []; try { l = require('fs').readdirSync(path.join(__dirname, 'assets')); } catch (e) {} res.setHeader('Cache-Control', 'no-cache'); res.json(l); });   // які малюнки є — клієнт не просить відсутніх
 app.get('/health', (req, res) => res.send('ok'));
 const server = http.createServer(app);
 const io = new Server(server, { perMessageDeflate: { threshold: 1024 } });
@@ -24,7 +25,7 @@ function makeCode() { const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; 
 function newRoomCode() { let c; do { c = makeCode(); } while (rooms[c]); return c; }
 function newKey() { return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6); }
 
-function startPayload(room, extra) { const s = room.state; return Object.assign({ W, H, biomes: s.biomes, terr: Array.from(s.terr), spawns: s.spawns, wt: s.wt, bridges: s.bridges.map(b => ({ y: b.y, x0: b.x0, x1: b.x1 })) }, extra || {}); }
+function startPayload(room, extra) { const s = room.state; return Object.assign({ W, H, biomes: s.biomes, terr: Array.from(s.terr), wt: s.wt }, extra || {}); }
 function initRoomGame(room, opts) {
   room.state = G.initGame(room.players.map(p => p.index), opts);
   if (room.debug) room.state.sandbox = true;
@@ -249,4 +250,4 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 db.init().catch(e => console.error('db init', e));
-server.listen(PORT, () => console.log('Чотири Імперії 9.0 — сервер на порту ' + PORT));
+server.listen(PORT, () => console.log('Чотири Імперії 9.1 — сервер на порту ' + PORT));

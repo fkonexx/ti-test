@@ -11,6 +11,8 @@
   <link rel="icon" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <title>Чотири Імперії</title>
+  <link rel="preload" href="fonts/rubik-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/fe-icons.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -22,8 +24,8 @@
     <div class="card authwrap">
       <div class="brand">
         <div class="emblem"><i class="sh red"></i><i class="sh blue"></i><i class="sh green"></i><i class="sh yellow"></i></div>
-        <h1 class="logo">ЧОТИРИ <span>ІМПЕРІЇ</span></h1>
-        <p class="tag">Стратегія для телефона · 2–4 гравці</p>
+        <h1 class="logo">Чотири <span>Імперії</span></h1>
+        <p class="tag">Стратегія для телефона й ПК · 2–4 гравці</p>
       </div>
       <div class="authtabs">
         <button id="tabLogin" class="authtab on">Вхід</button>
@@ -35,53 +37,59 @@
       <div id="authMsg" class="authmsg"></div>
       <button id="authSubmit" class="btn primary big">Увійти</button>
       <button id="guestBtn" class="btn quiet">Грати гостем · без збереження статистики</button>
-      <div class="foot"><span class="online js-online">● … онлайн</span><span class="ver js-ver">v9.0</span></div>
+      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.1</span></div>
     </div>
   </section>
 
   <!-- ===== ГОЛОВНЕ МЕНЮ ===== -->
   <section id="menu" class="screen hidden">
-    <div class="menuwrap">
-      <header class="brand mbrand">
-        <div class="emblem"><i class="sh red"></i><i class="sh blue"></i><i class="sh green"></i><i class="sh yellow"></i></div>
-        <h1 class="logo">ЧОТИРИ <span>ІМПЕРІЇ</span></h1>
-        <div class="foot"><span class="online js-online">● … онлайн</span><span class="ver js-ver">v9.0</span></div>
-      </header>
-
-      <button class="card pcard" id="profileBtn">
-        <div class="pavatar" id="pAvatar">🛡️</div>
-        <div class="pinfo">
-          <div class="pname" id="pName">Гравець</div>
-          <div class="psub" id="pSub">Профіль і статистика</div>
-        </div>
-        <span class="chev">›</span>
+    <header class="mm-top">
+      <button class="pchip" id="profileBtn">
+        <span class="pavatar" id="pAvatar">🛡</span>
+        <span class="pinfo"><span class="pname" id="pName">Гравець</span><span class="psub" id="pSub">Профіль і статистика</span></span>
       </button>
-
-      <div class="card playcard">
-        <button id="resumeGameBtn" class="btn resume big" style="display:none">↩ Повернутися до бою</button>
-        <button id="quickBtn" class="btn primary huge"><span class="bi">⚔</span><span class="bt">Швидка гра<small>знайдемо суперників або відкриємо кімнату</small></span></button>
-        <button id="friendsBtn" class="btn second big"><span class="bi">👥</span>Грати з другом</button>
-        <div id="friendsBox" class="friends hidden">
-          <button id="createBtn" class="btn second big"><span class="bi">🏰</span>Створити кімнату й надіслати код</button>
-          <div class="ortxt">або введи код від друга</div>
-          <div class="joinrow">
-            <input id="codeInput" maxlength="6" placeholder="КОД" autocapitalize="characters" autocomplete="off" />
-            <button id="joinBtn" class="btn primary">Увійти</button>
-          </div>
-        </div>
-        <button id="roomsBtn" class="btn quiet">📋 Усі відкриті кімнати</button>
+      <div class="mm-icons">
+        <button id="menuMusicBtn" class="icon" aria-label="Музика">🎵</button>
+        <button id="menuFsBtn" class="icon" title="Весь екран" aria-label="Весь екран">⛶</button>
       </div>
+    </header>
 
-      <div class="tiles">
-        <button id="tutorialBtn" class="tile"><b>🎓</b><span>Навчання</span><small>6 хв, удвічі швидше</small></button>
-        <button id="testBtn" class="tile"><b>🧪</b><span>Пісочниця</span><small>усі імперії, без суперників</small></button>
-        <button id="newsBtn" class="tile"><b>✨</b><span>Що нового</span><small>список змін</small><em id="newsBadge" class="badge-new hidden">NEW</em></button>
-        <button id="loreBtn" class="tile"><b>📜</b><span>Легенда</span><small>звідки чотири роди</small></button>
-        <button id="menuFsBtn" class="tile"><b>⛶</b><span>Весь екран</span><small>або на головний екран</small></button>
-      </div>
-      <input id="nameInput" type="hidden" />
+    <div class="mm-brand">
+      <div class="emblem"><i class="sh red"></i><i class="sh blue"></i><i class="sh green"></i><i class="sh yellow"></i></div>
+      <h1 class="logo">Чотири <span>Імперії</span></h1>
     </div>
+
+    <div class="mm-play">
+      <button id="resumeGameBtn" class="btn resume big" style="display:none">↩ Повернутися до бою</button>
+      <button id="quickBtn" class="btn cta"><b>Грати</b><small>швидкий бій · 2–4 гравці</small></button>
+      <div class="mm-row">
+        <button id="friendsBtn" class="btn second big"><span class="bi">👥</span>З другом</button>
+        <button id="roomsBtn" class="btn second big"><span class="bi">📋</span>Кімнати</button>
+      </div>
+    </div>
+
+    <nav class="mm-nav">
+      <button id="tutorialBtn"><b>🎓</b><span>Навчання</span></button>
+      <button id="testBtn"><b>🧪</b><span>Пісочниця</span></button>
+      <button id="newsBtn"><b>✨</b><span>Що нового</span><em id="newsBadge" class="badge-new hidden">1</em></button>
+      <button id="loreBtn"><b>📜</b><span>Легенда</span></button>
+    </nav>
+    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.1</span></div>
+    <input id="nameInput" type="hidden" />
   </section>
+  <div id="friendsBox" class="modal hidden">
+    <div class="card modalcard friendcard">
+      <button class="pclose" id="friendsClose" aria-label="Закрити">✕</button>
+      <div class="modalhead">👥 Грати з другом</div>
+      <button id="createBtn" class="btn primary big">Створити кімнату</button>
+      <p class="hint">Отримаєш код — надішли його другові.</p>
+      <div class="ortxt">або введи код від друга</div>
+      <div class="joinrow">
+        <input id="codeInput" maxlength="6" placeholder="КОД" autocapitalize="characters" autocomplete="off" />
+        <button id="joinBtn" class="btn second">Увійти</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ===== ЛОБІ ===== -->
   <section id="lobby" class="screen hidden">
@@ -175,6 +183,7 @@
       <button class="pclose" id="newsClose" aria-label="Закрити">✕</button>
       <div class="modalhead">✨ Що нового</div>
       <div id="newsList" class="newslist"></div>
+      <p class="credit">Іконки: game-icons.net (CC BY 3.0). Шрифти: Rubik, Alegreya SC (OFL).</p>
     </div>
   </div>
   <div id="loreOverlay" class="modal hidden">
@@ -198,7 +207,7 @@
     <div class="card modalcard profcard">
       <button class="pclose" id="viewClose" aria-label="Закрити">✕</button>
       <div class="profhead">
-        <div class="pavatar big" id="vAvatar">🛡️</div>
+        <div class="pavatar big" id="vAvatar">🛡</div>
         <div><div class="pname" id="vName">Гравець</div><div class="psub" id="vUser"></div></div>
       </div>
       <div class="profstats" id="vStats"></div>
@@ -217,10 +226,10 @@
     <div class="card modalcard profcard">
       <button class="pclose" id="profClose" aria-label="Закрити">✕</button>
       <div class="profhead">
-        <div class="pavatar big" id="pAvatar2">🛡️</div>
+        <div class="pavatar big" id="pAvatar2">🛡</div>
         <div>
           <div class="pname" id="pName2">Гравець</div>
-          <button id="editNameBtn" class="mini">✏️ Змінити ім'я</button>
+          <button id="editNameBtn" class="mini">✏ Змінити ім'я</button>
         </div>
       </div>
       <div class="ptabs">
