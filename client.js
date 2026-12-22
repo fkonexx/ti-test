@@ -1,8 +1,8 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.1 — клієнт (логіка, інтерфейс, мережа)
+//  ЧОТИРИ ІМПЕРІЇ 9.2 — клієнт (логіка, інтерфейс, мережа)
 //  Рендер світу (біоми, туман, мінімапа) — у render.js
 // ============================================================
-const GAME_VERSION = '9.1.0';
+const GAME_VERSION = '9.2.0';
 const socket = io();
 const me = { index: -1, color: null, host: false, id: null, debug: false };
 let gameKind = 'multi', roomPublic = true, roomsTimer = null, quickPending = false, quickTimer = null;
@@ -123,8 +123,6 @@ function refreshCtx() {
   if (abilityMode) btns.push('<span class="ctxinfo wide">🪨 Каменепад: тапни ворожі споруди, які бачиш</span><button class="ctxb" data-a="abCancel">✕ Скасувати</button>');
   else if (sel.scout) { btns.push('<span class="ctxinfo">🔭 Розвідник: тапни, куди йти</span>'); if (st.me && st.me.flags > 0) btns.push(`<button class="ctxb hot" data-a="placeFlag">🚩 Поставити прапор (${st.me.flags})</button>`); else if (st.me && st.me.flagCap > st.me.flagsTotal) btns.push('<button class="ctxb" data-a="buyFlag">🚩 Купити прапор</button>'); }
   else if (sel.units.size) {
-    const peace = st.peace > 0;
-    btns.push(`<span class="ctxinfo wide">👥 Обрано ${sel.units.size} · ${peace ? '🕊 мир — бий монстрів, збирай дари' : 'тапни карту — іти в бій, тапни ворога — атакувати'}</span>`);
     btns.push('<button class="ctxb act" data-a="stop"><b>🛡</b>Стояти</button>');
     btns.push('<button class="ctxb act" data-a="home"><b>🏠</b>Додому</button>');
     btns.push(`<button class="ctxb act${squadAssign ? ' hot' : ''}" data-a="group"><b>💾</b>У групу</button>`);
@@ -201,11 +199,12 @@ const FLAG_RADIUS = 3;
 
 const SPRITE_NAME = { guild: 'guild', mine: 'mine', lumber: 'wood', farm: 'farm', barracks: 'barn', tower: 'tower', outpost: 'tower', cannon: 'canon', workshop: 'workshop', market: 'bazaar', drill: 'arsenal', landmine: 'explosive', flag: 'flag', sword: 'sword', archer: 'archer', mage: 'mage', assassin: 'assassin', catapult: 'catapult', ram: 'ram', spear: 'spear', priest: 'healer', commander: 'commander', scout: 'peecker' };
 // 9.1: малюнки нових споруд, монстрів і дарів. Поклади файл в assets/ — гра підхопить сама (список назв — ASSETS.md)
-const NEW_SPRITE = ['outpost', 'farmstead', 'drill', 'craft', 'storage', 'wall'], MOBSPR = {}, GIFTSPR = {};
+const NEW_SPRITE = ['avanpost', 'outpost', 'farmstead', 'drill', 'craft', 'storage', 'wall'], MOBSPR = {}, GIFTSPR = {};
 fetch('/sprites.json').then(r => r.json()).then(list => {
   const has = n => list.find(f => f === n + '.webp') || list.find(f => f === n + '.png'); const img = f => { const im = new Image(); im.decoding = 'async'; im.src = 'assets/' + f; return im; };
   for (const c of IDX) for (const t of NEW_SPRITE) { const f = has(c + '_' + t); if (f) SPR[c][t] = img(f); }
   for (const m of ['wolf', 'bandit', 'troll', 'guardian']) { const f = has('mob_' + m); if (f) MOBSPR[m] = img(f); }
+  { const f = has('neutral_avanpost'); if (f) MOBSPR.avanpost = img(f); }
   for (const g of ['wood', 'stone', 'food', 'gold']) { const f = has('gift_' + g); if (f) GIFTSPR[g] = img(f); }
 }).catch(() => {});
 const okImg = im => im && im.complete && im.naturalWidth ? im : null;
@@ -278,7 +277,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) { m.classList.add('hidden'); if (m.id === 'roomsOverlay') closeRooms(); } }));
   { const cc = $('copyCodeBtn'); if (cc) cc.onclick = () => copyRoomCode(); const sc = $('shareCodeBtn'); if (sc) sc.onclick = () => shareRoomCode(); }
   try { startMenuBackground(); } catch (e) { console.warn(e); }
-  try { document.fonts.load('20px FEIcons', '⚔'); document.fonts.load('800 20px Rubik', 'Я1'); } catch (e) {}   // шрифти й для полотна карти
+  try { document.fonts.load('800 20px Rubik', 'Я1'); } catch (e) {}   // шрифти й для полотна карти
   { const rb = $('roomsBtn'); if (rb) rb.onclick = () => openRooms(); }
   { const rc = $('roomsClose'); if (rc) rc.onclick = () => closeRooms(); }
   { const rr = $('roomsRefresh'); if (rr) rr.onclick = () => socket.emit('listRooms'); }
@@ -496,7 +495,8 @@ function renderKillfeed() {
     if (f.k === 'kill') txt = `☠ ${nm(f.o)} імперію знищено`;
     else if (f.k === 'outpost') txt = `🗼 ${nm(f.a)} зруйнувала Заставу — ${nm(f.b)} гільдія відкрита`;
     else if (f.k === 'guardian') txt = `⚜ ${nm(f.a)} здолала Древнього стража`;
-    else if (f.k === 'winter') txt = f.ph === 1 ? '❄ Зима: видобуток −30%, гільдії не лікуються' : f.ph === 2 ? '🌨 Хуртовина: Застави слабшають, удари по гільдіях — ×2 слави' : f.ph === 3 ? '🥶 Велика стужа: Застави впали, гільдії мерзнуть' : '';
+    else if (f.k === 'winter') txt = f.ph === 1 ? '❄ Зима: видобуток −30%, гільдії не лікуються' : f.ph === 2 ? '🌨 Хуртовина: Застави слабшають, удари по гільдіях — ×2 слави' : f.ph === 3 ? '🥶 Велика стужа: Застави впали, гільдії мерзнуть, карту відкрито всім' : '';
+    else if (f.k === 'post') txt = `🗼 ${nm(f.o)} захопила аванпост`;
     return txt ? `<div class="kfitem" style="opacity:${op}">${txt}</div>` : '';
   }).join('');
   if (killfeedEl._h !== h) { killfeedEl._h = h; killfeedEl.innerHTML = h; }
@@ -581,7 +581,7 @@ function sendMove(col, row) {
   if (!sel.units.size) return;
   socket.emit('command', { type: 'move', ids: [...sel.units], x: col, y: row });
   if (!sel.scout) { const enemy = st.units.some(u => u.o !== me.index && Math.round(u.x) === col && Math.round(u.y) === row) || st.buildings.some(b => b.o !== me.index && Math.abs(b.x - col) <= 1 && Math.abs(b.y - row) <= 1) || (st.mobs || []).some(m => Math.abs(m.x - col) <= 1 && Math.abs(m.y - row) <= 1);
-    pingMark(col, row, enemy ? '#ff6b6b' : '#ffdd7a'); banner(enemy ? '⚔ Атакуємо ціль!' : (crossesRiver(col, row) ? '⚔ Ідемо через міст' : '⚔ Ідемо — б\'ємось дорогою')); } else pingMark(col, row, '#9fe0ff');
+    pingMark(col, row, enemy ? '#ff6b6b' : '#ffdd7a'); banner(enemy ? '⚔ Атакуємо ціль!' : (seen[row * W + col] && crossesRiver(col, row) ? '⚔ Ідемо через міст' : '⚔ Ідемо — б\'ємось дорогою')); } else pingMark(col, row, '#9fe0ff');
 }
 function crossesRiver(col, row) { if (!sideC) return false; const u = st.units.find(u => sel.units.has(u.i)); if (!u) return false; const a = sideC[Math.round(u.y) * W + Math.round(u.x)], b = sideC[row * W + col]; return a > 0 && b > 0 && a !== b; }
 function closePanels() { for (const p of [marketPanel, upgPanel, orderMenu, groupMenu]) if (p) p.classList.add('hidden'); abilityMode = false; }
@@ -729,6 +729,8 @@ function tap(px, py) {
   if (sel.units.size) { sendMove(col, row); return; }
   const mob = (st.mobs || []).find(m => Math.abs(m.x - col) <= 0.8 && Math.abs(m.y - row) <= 0.8);
   if (mob) { const I = MOB_INFO[mob.t]; banner(`${I[0]} ${I[1]} — ${mob.h}/${mob.m} HP · розбий табір заради слави й ресурсів`); return; }
+  const post = (st.posts || []).find(q => Math.abs(q.x - col) <= 1 && Math.abs(q.y - row) <= 1);
+  if (post) { banner(post.o === me.index ? '🗼 Твій аванпост: бачить далеко навколо. Стеж, щоб не відбили' : '🗼 ' + (post.o < 0 ? 'Нічийний аванпост' : 'Ворожий аванпост') + ' — тримай у колі воїна 1 хвилину без ворогів, і він твій'); return; }
   const wasSel = sel.building != null || sel.scout || [el.unitMenu, el.buildMenu, el.techPanel, orderMenu, marketPanel, upgPanel, el.gameMenu].some(isOpen);
   sel.building = null; sel.scout = false; refreshCtx(); closePanels(); closeMenus();
   if (!wasSel) {
@@ -759,7 +761,7 @@ function draw(ts) {
   drawWorldBG(now, mode === 'multi');          // місцевість+територія+туман — готове полотно, копіюється 1:1
   if (darkness > 0.01) { ctx.fillStyle = `rgba(14,22,60,${darkness * 1.5})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }   // ніч
   ctx.save(); ctx.translate(camX, camY);
-  drawBuildGrid(); drawMines(); drawGifts(now); drawBuildings(); drawMobs(); drawUnits(); drawFound(now); drawTutHint(now); drawLabels(); drawProjectiles(); drawEffects();
+  drawBuildGrid(); drawMines(); labelQueue = []; drawPosts(now); drawGifts(now); drawBuildings(); drawMobs(); drawUnits(); drawFound(now); drawTutHint(now); drawLabels(); drawProjectiles(); drawEffects();
   ctx.restore();
   if (rain > 0.02 && !lowFx()) drawRain();
   if (!lowFx()) drawSnow(now, dt); else if (st.phase) { ctx.fillStyle = 'rgba(220,232,255,.06)'; ctx.fillRect(0, 0, innerWidth, innerHeight); }
@@ -770,7 +772,7 @@ function draw(ts) {
   qualityTick(performance.now() - t0w, now);
 }
 function drawBuildings() {
-  const wm = wallConn(); labelQueue = []; const gy = {}; for (const b of st.buildings) if (b.t === 'guild') gy[b.o] = b.y;
+  const wm = wallConn(); const gy = {}; for (const b of st.buildings) if (b.t === 'guild') gy[b.o] = b.y;
   const nameY = (b, y) => gy[b.o] != null && b.y < gy[b.o] ? y - CELL * 1.0 : y + CELL * 1.0;   // підпис не лягає на гільдію
   for (const b of st.buildings) {
     const x = b.x * CELL + CELL / 2, y = b.y * CELL + CELL / 2, c = COL[IDX[b.o]], col = IDX[b.o];
@@ -782,7 +784,7 @@ function drawBuildings() {
     if (sel.building === b.i) { const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 220); ctx.strokeStyle = `rgba(255,236,160,${pulse})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.3, CELL * 0.38 * sz, CELL * 0.17 * sz, 0, 0, 7); ctx.stroke(); }
     if (b.t === 'wall' && !im) drawWall(b, x, y, c, wm);
     else if (im) drawSpr(im, x, y, CELL * sz); else drawBuildingShape(b, x, y, c);
-    if (b.t === 'guild' && b.gl != null) labelQueue.push({ x: x, y: y + CELL * 0.68, text: (b.pr ? '🛡' : '') + '★' + b.gl, color: '#ffe39a', size: 0.42 });
+    if (b.t === 'guild' && b.gl != null) labelQueue.push({ x: x, y: y + CELL * 0.68, ic: b.pr ? '🛡' : null, text: '★' + b.gl, color: '#ffe39a', size: 0.42 });
     if (b.t === 'outpost') labelQueue.push({ x: x, y: nameY(b, y), text: 'Застава', color: c, size: 0.34 });
     if ((b.t === 'drill' || b.t === 'craft') && b.o === me.index && st.me) labelQueue.push({ x: x, y: nameY(b, y), text: (b.t === 'drill' ? 'Плац ' + st.me.plac : 'Зодчівня ' + st.me.zod), color: '#ffe39a', size: 0.32 });
     if (b.t === 'barracks' && b.q) { progBar(x, y + CELL * 0.55, CELL * 0.8, b.prog || 0, '#f5c542'); if (b.q > 1) labelQueue.push({ x: x + CELL * 0.5, y: y + CELL * 0.48, text: '×' + b.q, color: '#fff', size: 0.34 }); }
@@ -834,9 +836,10 @@ function drawLabels() {   // підписи рівнів завжди зверх
   ctx.textAlign = 'center';
   for (const L of labelQueue) {
     if (offscreen(L.x + camX, L.y + camY)) continue;
-    ctx.font = 'bold ' + Math.round(CELL * L.size) + 'px FEIcons, Rubik, system-ui';
+    ctx.font = 'bold ' + Math.round(CELL * L.size) + 'px Rubik, system-ui';
     ctx.lineWidth = 3; ctx.strokeStyle = '#0d1017'; ctx.strokeText(L.text, L.x, L.y);
     ctx.fillStyle = L.color; ctx.fillText(L.text, L.x, L.y);
+    if (L.ic) icon(ctx, L.ic, L.x - CELL * L.size * 1.25, L.y - CELL * L.size * 0.34, CELL * L.size, L.color);
   }
   ctx.textAlign = 'left';
 }
@@ -875,9 +878,9 @@ function drawMine(b, x, y, c) {
   if (b.en) {                                             // виявлена ворожа міна — попередження
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 200);
     ctx.strokeStyle = `rgba(255,90,90,${0.5 + pulse * 0.4})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, CELL * 0.34, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#ff8a8a'; ctx.font = Math.round(CELL * 0.42) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.fillText('⚠', x, y - CELL * 0.46); ctx.textAlign = 'left';
+    ctx.fillStyle = '#ff8a8a'; icon(ctx, '⚠', x, y - CELL * 0.58, CELL * 0.44, '#ff8a8a');
   } else if (arming) {                                    // своя міна армується — маленький лічильник
-    ctx.fillStyle = '#f5c542'; ctx.font = 'bold ' + Math.round(CELL * 0.3) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.fillText(b.arm, x, y - CELL * 0.42); ctx.textAlign = 'left';
+    ctx.fillStyle = '#f5c542'; ctx.font = 'bold ' + Math.round(CELL * 0.3) + 'px Rubik, system-ui'; ctx.textAlign = 'center'; ctx.fillText(b.arm, x, y - CELL * 0.42); ctx.textAlign = 'left';
   }
   ctx.restore();
 }
@@ -894,7 +897,7 @@ function drawBuildingShape(b, x, y, c) {
   else if (t === 'workshop') { const s = CELL * 0.36; ctx.fillStyle = c; ctx.fillRect(-s, -s * 0.6, s * 2, s * 1.4); ctx.fillStyle = '#0d1017'; ctx.beginPath(); ctx.arc(-s * 0.3, 0, s * 0.28, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(s * 0.4, s * 0.1, s * 0.2, 0, 7); ctx.fill(); }
   else if (t === 'market') { ctx.fillStyle = c; ctx.fillRect(-CELL * 0.34, -CELL * 0.02, CELL * 0.68, CELL * 0.36); ctx.fillStyle = '#0d1017'; for (let i = -1; i <= 1; i++) ctx.fillRect(i * CELL * 0.22 - CELL * 0.045, -CELL * 0.02, CELL * 0.09, CELL * 0.36); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-CELL * 0.4, -CELL * 0.02); ctx.lineTo(0, -CELL * 0.3); ctx.lineTo(CELL * 0.4, -CELL * 0.02); ctx.closePath(); ctx.fill(); }
   else if (t === 'arsenal') { const s2 = CELL * 0.36; ctx.fillStyle = '#3a3f4a'; ctx.fillRect(-s2, -s2 * 0.8, s2 * 2, s2 * 1.6); ctx.fillStyle = c; ctx.fillRect(-s2 * 0.78, -s2 * 0.58, s2 * 1.56, s2 * 1.16); ctx.strokeStyle = '#0d1017'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-s2 * 0.38, -s2 * 0.38); ctx.lineTo(s2 * 0.38, s2 * 0.38); ctx.moveTo(s2 * 0.38, -s2 * 0.38); ctx.lineTo(-s2 * 0.38, s2 * 0.38); ctx.stroke(); }
-  else if (BEMO[t]) { const s3 = CELL * (t === 'outpost' ? 0.55 : 0.42); ctx.fillStyle = '#20242e'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-s3, -s3, s3 * 2, s3 * 2, s3 * 0.35) : ctx.rect(-s3, -s3, s3 * 2, s3 * 2); ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, CELL * 0.08); ctx.stroke(); ctx.font = Math.round(s3 * 1.3) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffe6ad'; ctx.fillText(BEMO[t], 0, s3 * 0.06); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+  else if (BEMO[t]) { const s3 = CELL * (t === 'outpost' ? 0.55 : 0.42); ctx.fillStyle = '#20242e'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-s3, -s3, s3 * 2, s3 * 2, s3 * 0.35) : ctx.rect(-s3, -s3, s3 * 2, s3 * 2); ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, CELL * 0.08); ctx.stroke(); icon(ctx, BEMO[t], 0, 0, s3 * 1.45, '#ffe6ad'); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
   else if (t === 'flag') { ctx.strokeStyle = '#0d1017'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, CELL * 0.32); ctx.lineTo(0, -CELL * 0.34); ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, -CELL * 0.34); ctx.lineTo(CELL * 0.28, -CELL * 0.24); ctx.lineTo(0, -CELL * 0.12); ctx.closePath(); ctx.fill(); }
   ctx.restore();
 }
@@ -911,8 +914,8 @@ function drawUnitShape(u, x, y, c, rot) {
   else if (t === 'catapult') { const s = CELL * 0.28; ctx.fillRect(-s, -s * 0.7, s * 2, s * 1.4); ctx.fillStyle = '#0d1017'; ctx.beginPath(); ctx.arc(0, 0, s * 0.35, 0, 7); ctx.fill(); }
   else if (t === 'ram') { const s = CELL * 0.32; ctx.fillRect(-s, -s * 0.5, s * 2, s); ctx.fillStyle = '#0d1017'; ctx.fillRect(s * 0.5, -s * 0.25, s * 0.6, s * 0.5); }
   else if (t === 'commander') { ctx.beginPath(); ctx.arc(0, 0, CELL * 0.26, 0, 7); ctx.fill(); ctx.fillStyle = '#0d1017'; star(0, 0, CELL * 0.18, CELL * 0.08, 5); }
-  else if (t === 'proclaimer') { ctx.beginPath(); ctx.arc(0, 0, CELL * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(CELL * 0.26) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🕊', 0, 0); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
-  else if (t === 'trader') { ctx.beginPath(); ctx.arc(0, 0, CELL * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(CELL * 0.24) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💰', 0, 0); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+  else if (t === 'proclaimer') { ctx.beginPath(); ctx.arc(0, 0, CELL * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(CELL * 0.26) + 'px Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🕊', 0, 0); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+  else if (t === 'trader') { ctx.beginPath(); ctx.arc(0, 0, CELL * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(CELL * 0.24) + 'px Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💰', 0, 0); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
   ctx.restore();
 }
 function drawAura(x, y, r, col, heal, healT) {
@@ -925,7 +928,7 @@ function drawAura(x, y, r, col, heal, healT) {
   ctx.strokeStyle = col + '55'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]); ctx.lineDashOffset = -t * 12; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.stroke(); ctx.setLineDash([]);
   if (heal && healT > 0) {   // яскравіший зелений пульс під час хілу
     const p = healT / 0.4; ctx.globalAlpha = p; ctx.strokeStyle = '#8dffb0'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, rad * (0.5 + (1 - p) * 0.5), 0, 7); ctx.stroke();
-    ctx.fillStyle = '#8dffb0'; ctx.font = 'bold ' + Math.round(CELL * 0.5) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', x, y - CELL * 0.5); ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+    ctx.fillStyle = '#8dffb0'; ctx.font = 'bold ' + Math.round(CELL * 0.5) + 'px Rubik, system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', x, y - CELL * 0.5); ctx.textAlign = 'left'; ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -955,6 +958,25 @@ function drawEffects() {
 }
 // ================= дари, монстри, засвічені імперії, сніг =================
 const renderM = {};
+// нейтральні аванпости: коло — їхня територія, дуга — відлік захоплення
+let greyTower = null;
+function postSprite(o) {
+  const own = o >= 0 ? okImg(SPR[IDX[o]].avanpost) : okImg(MOBSPR.avanpost); if (own) return own; if (o >= 0) return okImg(SPR[IDX[o]].tower);
+  if (greyTower) return greyTower; const im = okImg(SPR.red.tower); if (!im) return null;   // нічийний: сіра вежа, доки немає neutral_avanpost.webp
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) { const v = Math.min(255, (a[i] * 0.45 + a[i + 1] * 0.4 + a[i + 2] * 0.15) * 1.25 + 14); a[i] = v; a[i + 1] = v * 0.97; a[i + 2] = v * 0.9; } g.putImageData(d, 0, 0); c.naturalWidth = c.width; c.naturalHeight = c.height; return (greyTower = c);
+}
+function drawPosts(now) {
+  for (const q of st.posts || []) {
+    const x = q.x * CELL + CELL / 2, y = q.y * CELL + CELL / 2; if (x + camX < -CELL * 6 || y + camY < -CELL * 6 || x + camX > innerWidth + CELL * 6 || y + camY > innerHeight + CELL * 6) continue;
+    const c = q.o >= 0 ? COL[IDX[q.o]] : '#e6dcc0', R0 = CELL * 4.4;
+    ctx.fillStyle = c + '1c'; ctx.beginPath(); ctx.arc(x, y, R0, 0, 7); ctx.fill(); ctx.strokeStyle = c + 'aa'; ctx.lineWidth = Math.max(1.5, CELL * 0.06); ctx.setLineDash([CELL * 0.4, CELL * 0.28]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y + CELL * 0.62, CELL * 0.8, CELL * 0.3, 0, 0, 7); ctx.fill();
+    const im = postSprite(q.o); if (im) drawSpr(im, x, y - CELL * 0.15, CELL * 2.3); else { ctx.fillStyle = c; tri(x, y, CELL * 0.8); }
+    labelQueue.push({ x, y: y + CELL * 1.35, text: 'Аванпост', color: c, size: 0.4 });
+    if (q.c >= 0) { const cc = COL[IDX[q.c]]; ctx.strokeStyle = cc; ctx.lineWidth = Math.max(3, CELL * 0.16); ctx.beginPath(); ctx.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + (60 - q.l) / 60 * Math.PI * 2); ctx.stroke(); labelQueue.push({ x, y: y - CELL * 1.6, text: 'Захоплення ' + fmtTime(q.l), color: cc, size: 0.55 }); }
+  }
+}
 function drawGifts(now) {
   if (!st.gifts) return; const bob = Math.sin(now / 300) * CELL * 0.05;
   for (const g of st.gifts) {
@@ -962,8 +984,8 @@ function drawGifts(now) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 250 + g.i);
     ctx.fillStyle = `rgba(255,230,140,${0.18 + pulse * 0.2})`; ctx.beginPath(); ctx.arc(x, y, CELL * 0.55, 0, 7); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const gi = okImg(GIFTSPR[g.k]) || okImg(CUR[g.k]);
-    if (gi) { const h = CELL * 0.8, w = h * gi.naturalWidth / gi.naturalHeight; ctx.drawImage(gi, x - w / 2, y - h / 2 + bob, w, h); } else { ctx.fillStyle = '#ffe39a'; ctx.font = Math.round(CELL * 0.62) + 'px FEIcons, system-ui'; ctx.fillText('🎁', x, y + bob); }
-    if (g.l <= 10) { ctx.fillStyle = '#ffdf8a'; ctx.font = 'bold ' + Math.round(CELL * 0.3) + 'px FEIcons, Rubik, system-ui'; ctx.fillText(g.l, x, y - CELL * 0.6); }
+    if (gi) { const h = CELL * 0.8, w = h * gi.naturalWidth / gi.naturalHeight; ctx.drawImage(gi, x - w / 2, y - h / 2 + bob, w, h); } else { icon(ctx, '🎁', x, y + bob, CELL * 0.7, '#ffe39a'); }
+    if (g.l <= 10) { ctx.fillStyle = '#ffdf8a'; ctx.font = 'bold ' + Math.round(CELL * 0.3) + 'px Rubik, system-ui'; ctx.fillText(g.l, x, y - CELL * 0.6); }
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 }
@@ -976,7 +998,7 @@ function drawMobs() {
     if (im) drawSpr(im, x, y, CELL * 1.25 * big, sw);
     else {   // поки малюнка немає — жетон з силуетом
       const R0 = CELL * 0.42 * big; ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#1b1712'; ctx.beginPath(); ctx.arc(0, 0, R0, 0, 7); ctx.fill(); ctx.strokeStyle = I[2]; ctx.lineWidth = Math.max(1.5, CELL * 0.07); ctx.stroke();
-      ctx.rotate(sw); ctx.fillStyle = I[2]; ctx.font = Math.round(R0 * 1.35) + 'px FEIcons, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(I[0], 0, R0 * 0.06); ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.rotate(sw); icon(ctx, I[0], 0, 0, R0 * 1.45, I[2]); ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
     hpBar(x, y - CELL * 0.5 * big, m.h, m.m, CELL * 0.6 * big);
   }
@@ -995,7 +1017,7 @@ function drawFound(now) {
     const vis = gridArr[f.y * W + f.x] !== -2; if (vis) continue;
     const x = f.x * CELL + CELL / 2, y = f.y * CELL + CELL / 2, c = COL[IDX[f.o]];
     ctx.strokeStyle = c + '88'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -now / 60; ctx.strokeRect(x - CELL * 12.5, y - CELL * 12.5, CELL * 25, CELL * 25); ctx.setLineDash([]);
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, CELL * 0.6, 0, 7); ctx.fill(); ctx.fillStyle = '#0d1017'; ctx.font = 'bold ' + Math.round(CELL * 0.8) + 'px FEIcons, Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', x, y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, CELL * 0.6, 0, 7); ctx.fill(); ctx.fillStyle = '#0d1017'; ctx.font = 'bold ' + Math.round(CELL * 0.8) + 'px Rubik, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', x, y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 }
 const SNOW = []; for (let i = 0; i < 120; i++) SNOW.push({ x: Math.random(), y: Math.random(), s: 0.03 + Math.random() * 0.06, r: 1 + Math.random() * 2 });
@@ -1011,9 +1033,10 @@ function showTutorial() {
   const ov = document.getElementById('tutOverlay'); if (!ov) return;
   const steps = [
     ['🎓 Мета гри', 'Перемога одна: твоя гільдія має вціліти останньою. Гільдію захищає 🗼 Застава — поки вона стоїть, гільдію не зачепити. Тож атака має дві фази: спершу Застава, потім гільдія.'],
-    ['🗺 Долина, ріка, мости', 'Щоразу долина інша: гори, озера, ріка в будь-якому напрямку. Де ворог — невідомо, тож шли розвідника 🔭. Карту ділить ріка Злата. Перейти можна лише трьома мостами: два бічні (під ними тролі) і центральний через ⚜ Золоту косу. Воїни самі знаходять найближчий міст. Біля мостів будувати не можна.'],
+    ['🗺 Долина, ріка, мости', 'Щоразу долина інша: гори, озера, ріка в будь-якому напрямку. Де ворог і яка там земля — невідомо, тож шли розвідника 🔭. Базу знайдено, коли побачиш споруду біля гільдії, а не біля прапора. Карту ділить ріка Злата. Перейти можна лише трьома мостами: два бічні (під ними тролі) і центральний через ⚜ Золоту косу. Воїни самі знаходять найближчий міст. Біля мостів будувати не можна.'],
     ['🏛 Гільдія і слава', 'Гільдія росте до 20 рівня за славу: бій, монстри, дари ріки, завдання, і трохи — просто з часом. ★ угорі — тапни, щоб відкрити гільдію.'],
     ['✨ Перки', 'На кожному парному рівні, від 2 до 20, обираєш один перк з чотирьох гілок: Військо, Інженерія, Оборона, Господарство. Гілки можна змішувати як завгодно — умов немає. На 10-му рівні перк дає кнопку активного вміння.'],
+    ['🗼 Аванпости', 'На кожному березі, подалік від ріки, стоїть нічийний аванпост. Тримай у його колі хоча б одного воїна (не розвідника) 1 хвилину без ворожих воїнів — і він твій. Аванпост бачить дуже далеко, навіть уночі. Його можна відбити так само.'],
     ['🏰 Чотири споруди', '⚔ Плац — нові воїни й сила армії. 📐 Зодчівня — нові споруди й ширша зона. 🗼 Застава — захист і 🔭 Дозор (розвідник, прапори). 🏡 Хутір — потроху всі ресурси. Тапни споруду, щоб прокачати.'],
     ['📦 Ресурси', 'Ферми, лісорубки й шахти збирають самі. Ліміт — склад (150, кожен 📦 Склад +100). Золото — для еліти, облоги, прапорів і старших рівнів. Базар: 3:1, лише вдень.'],
     ['⚔ Армія', 'Стандартні герої б’ють людей, облога (таран, катапульта) — ×2 по спорудах, але без охорони гине. Внизу — загони «Усі» і 1–4. Тапни карту — йдуть і б’ються дорогою.'],

@@ -12,7 +12,6 @@
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <title>Чотири Імперії</title>
   <link rel="preload" href="fonts/rubik-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="fonts/fe-icons.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -37,7 +36,7 @@
       <div id="authMsg" class="authmsg"></div>
       <button id="authSubmit" class="btn primary big">Увійти</button>
       <button id="guestBtn" class="btn quiet">Грати гостем · без збереження статистики</button>
-      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.1</span></div>
+      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.2</span></div>
     </div>
   </section>
 
@@ -74,7 +73,7 @@
       <button id="newsBtn"><b>✨</b><span>Що нового</span><em id="newsBadge" class="badge-new hidden">1</em></button>
       <button id="loreBtn"><b>📜</b><span>Легенда</span></button>
     </nav>
-    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.1</span></div>
+    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.2</span></div>
     <input id="nameInput" type="hidden" />
   </section>
   <div id="friendsBox" class="modal hidden">
@@ -245,6 +244,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="icons.js"></script>
   <script src="changelog.js"></script>
   <script src="render.js"></script>
   <script src="client.js"></script>

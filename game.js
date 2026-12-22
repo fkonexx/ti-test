@@ -332,7 +332,7 @@ function newPlayer(index) {
     res: { wood: 40, stone: 40, food: 30, gold: 15 },
     lvl: 1, xp: 0, perks: {}, picks: [], plac: 1, zod: 1, dozor: 1,
     ability: null, abilityCd: 0, warcryUntil: 0, bulwarkUntil: 0, militiaCd: 0, goldBuffUntil: 0,
-    flagsOwned: 0, scoutRespawn: 0, marketCd: 0, found: [], home: null,
+    flagsOwned: 0, scoutRespawn: 0, marketCd: 0, found: [], posts: {}, home: null,
     quests: { cards: [], active: null, next: 20 }, qc: { kills: 0, razed: 0, camps: 0, trolls: 0, gifts: 0, islandT: 0, flagsX: 0, found: 0, built: 0, made: 0, gathered: 0, upgrades: 0 },
     notes: [], noteId: 0, giftsTaken: 0, campsCleared: 0, stats: newStats(),
   };
@@ -408,7 +408,51 @@ function relevelUnits(s, p) { for (const u of s.units) { if (u.owner !== p.index
 // ============================================================
 //  створення об'єктів
 // ============================================================
-function claim(s, owner, cx, cy, rad) { for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) { const c = cx + dx, r = cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && passT(s.terr[r * W + c])) s.grid[r * W + c] = owner; } }
+// володіння = клітинки довкола споруд, що стоять. Перераховуємо лише коли змінився набір споруд
+function regrid(s) {
+  let sig = s.buildings.length; for (const b of s.buildings) sig = (sig * 31 + b.id) | 0; if (sig === s._gridSig) return; s._gridSig = sig; s.grid.fill(-1);
+  for (const b of s.buildings) { if (b.type === 'landmine') continue; const rad = b.type === 'guild' ? 2 : 1; for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) { const c = b.cx + dx, r = b.cy + dy, i = r * W + c; if (c >= 0 && c < W && r >= 0 && r < H && passT(s.terr[i]) && s.grid[i] === -1) s.grid[i] = b.owner; } }
+}
+
+// ============================================================
+//  9.2: нейтральні аванпости — по одному на кожному березі
+// ============================================================
+const POST = { r: 4, hold: 60, vision: 17, xp: 100 };
+function placePosts(s, D) {
+  s.posts = []; const wet = i => s.terr[i] === 1 || s.terr[i] === 2 || s.terr[i] === 3;
+  for (const side of [0, 1]) {
+    const mine = s.spawns.map((sp, k) => ({ sp, F: D[k] })).filter(o => sideAt(s, o.sp.cx, o.sp.cy) === side), list = mine.length ? mine : s.spawns.map((sp, k) => ({ sp, F: D[k] }));
+    let best = null, bs = 1e9;
+    for (const river of [13, 9, 6]) {   // відстань до ріки: що далі, то краще; у тісній долині — м'якша умова
+      for (let k = 0; k < 2500; k++) {
+        const x = 7 + ((Math.random() * (W - 14)) | 0), y = 7 + ((Math.random() * (H - 14)) | 0); if (s.side[y * W + x] !== side) continue; let ok = true;
+        for (let dy = -2; dy <= 2 && ok; dy++) for (let dx = -2; dx <= 2; dx++) if (s.terr[(y + dy) * W + x + dx] !== 0) { ok = false; break; }
+        if (!ok || s.spawns.some(sp => dist(sp.cx, sp.cy, x, y) < 18)) continue;
+        for (let dy = -river; dy <= river && ok; dy += 2) for (let dx = -river; dx <= river; dx += 2) { const c = x + dx, r = y + dy; if (c < 0 || r < 0 || c >= W || r >= H || dx * dx + dy * dy > river * river) continue; if (wet(r * W + c)) { ok = false; break; } }
+        if (!ok) continue; const ds = list.map(o => o.F[y * W + x]); if (ds.some(d => d >= INF)) continue;
+        const sc = Math.max(...ds) - Math.min(...ds) + Math.abs(Math.min(...ds) - 320) * 0.25;   // порівну від кожної гільдії цього берега, ≈32 клітинки шляху
+        if (sc < bs) { bs = sc; best = { x, y }; }
+      }
+      if (best) break;
+    }
+    if (!best) continue;
+    s.posts.push({ id: side, x: best.x, y: best.y, owner: -1, cap: -1, capT: 0 });
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.nobuild[(best.y + dy) * W + best.x + dx] = 1;
+  }
+}
+function stepPosts(s) {
+  for (const q of s.posts) {
+    if (q.owner >= 0) { const p = playerOf(s, q.owner); if (!p || !p.alive) q.owner = -1; }
+    let one = -1, many = false; for (const u of s.units) { if (u.scout || u.hp <= 0 || dist(u.x, u.y, q.x, q.y) > POST.r) continue; if (one === -1) one = u.owner; else if (one !== u.owner) { many = true; break; } }
+    if (one < 0 || many || one === q.owner) { q.cap = -1; q.capT = 0; continue; }                 // хтось чужий поруч або всі пішли — відлік з нуля
+    if (q.cap !== one) { q.cap = one; q.capT = 0; } q.capT += DT;
+    if (q.capT < POST.hold) continue;
+    const was = playerOf(s, q.owner), now = playerOf(s, one); q.owner = one; q.cap = -1; q.capT = 0;
+    if (was) { was.posts[q.id] = one; note(was, '🗼 Твій аванпост захопили', 'bad'); }
+    if (now) { note(now, '🗼 Аванпост твій: видно все довкола · +' + POST.xp + ' слави', 'good'); addXP(s, now, POST.xp); }
+    pushFeed(s, { k: 'post', o: one });
+  }
+}
 function spawnUnit(s, owner, type, x, y, temp) {
   const p = playerOf(s, owner); const hp = unitMaxHp(p, type);
   const u = { id: s.nextId++, owner, type, x, y, mx: x, my: y, hasCmd: false, hp, maxHp: hp, cd: 0, lastHit: -99, lastAtk: -99, kills: 0, vet: false };
@@ -428,7 +472,7 @@ function addBuilding(s, owner, type, cx, cy, flagId, initial) {
   if (type === 'landmine') { b.arm = MINE.arm; b.armed = false; }
   if (flagId != null) b.flag = flagId;
   s.buildings.push(b);
-  if (type !== 'landmine') claim(s, owner, cx, cy, type === 'guild' ? 2 : 1);
+  regrid(s);
   if (type !== 'guild' && p && !initial) { p.stats.built++; p.qc.built++; }
   return b;
 }
@@ -461,7 +505,8 @@ function initGame(playerIdx, opts) {
   });
   // табори монстрів: вовки поруч, розбійники далі, ще кілька — у віддалених закутках
   const D = spawns.map(sp => distField(s.terr, [sp.cy * W + sp.cx]));
-  const spot = (ok) => { for (let k = 0; k < 4000; k++) { const x = 5 + ((Math.random() * (W - 10)) | 0), y = 5 + ((Math.random() * (H - 10)) | 0); if (s.side[y * W + x] !== 0 && s.side[y * W + x] !== 1) continue; let free = true; for (let dy = -1; dy <= 1 && free; dy++) for (let dx = -1; dx <= 1; dx++) if (s.terr[(y + dy) * W + x + dx] !== 0) { free = false; break; } if (free && s.camps.every(c => dist(c.x, c.y, x, y) > 9) && ok(y * W + x)) return [x, y]; } return null; };
+  placePosts(s, D);
+  const spot = (ok) => { for (let k = 0; k < 4000; k++) { const x = 5 + ((Math.random() * (W - 10)) | 0), y = 5 + ((Math.random() * (H - 10)) | 0); if (s.side[y * W + x] !== 0 && s.side[y * W + x] !== 1) continue; if (s.posts.some(q => dist(q.x, q.y, x, y) < 9)) continue; let free = true; for (let dy = -1; dy <= 1 && free; dy++) for (let dx = -1; dx <= 1; dx++) if (s.terr[(y + dy) * W + x + dx] !== 0) { free = false; break; } if (free && s.camps.every(c => dist(c.x, c.y, x, y) > 9) && ok(y * W + x)) return [x, y]; } return null; };
   spawns.forEach((sp, i) => {
     const others = (j, m) => D.every((F, k) => k === i || F[j] > m);
     const w = spot(j => D[i][j] > 100 && D[i][j] < 150 && others(j, 200)); if (w) addCamp(s, 'wolves', w[0], w[1]);
@@ -835,8 +880,9 @@ function step(s) {
   const deadGuilds = [], deadFlags = [];
   s.buildings = s.buildings.filter(b => { if (b.hp > 0) return true; const p = playerOf(s, b.owner); if (p) p.stats.blost++; if (b.type === 'guild') deadGuilds.push(b.owner); if (b.type === 'flag') deadFlags.push(b.id); return false; });
   if (deadFlags.length) s.buildings = s.buildings.filter(b => !(b.flag != null && deadFlags.includes(b.flag)));
-  for (const o of deadGuilds) { const p = playerOf(s, o); if (p) p.alive = false; s.units = s.units.filter(u => u.owner !== o); s.buildings = s.buildings.filter(b => b.owner !== o); for (let i = 0; i < W * H; i++) if (s.grid[i] === o) s.grid[i] = -1; pushFeed(s, { k: 'kill', o }); }
-  for (const u of s.units) { if (u.scout || u.temp) continue; const c = Math.round(u.x), r = Math.round(u.y); if (c >= 0 && c < W && r >= 0 && r < H && s.grid[r * W + c] === -1 && passT(s.terr[r * W + c])) s.grid[r * W + c] = u.owner; }
+  for (const o of deadGuilds) { const p = playerOf(s, o); if (p) p.alive = false; s.units = s.units.filter(u => u.owner !== o); s.buildings = s.buildings.filter(b => b.owner !== o); pushFeed(s, { k: 'kill', o }); }
+  regrid(s);        // 9.2: землю дають лише споруди, що стоять; воїни й зруйновані прапори слідів не лишають
+  stepPosts(s);
 
   const alive = s.players.filter(p => p.alive);
   if (!s.sandbox && s.players.length > 1 && alive.length <= 1) s.winner = alive.length === 1 ? alive[0].index : -1;
@@ -904,8 +950,8 @@ function checkDiscovery(s, o, vis) {
   const p = playerOf(s, o); if (!p || !p.alive || !vis) return;
   for (const e of s.players) {
     if (e.index === o || p.found.includes(e.index) || !e.home) continue;
-    const R = 12; let seen = false;
-    for (let dy = -R; dy <= R && !seen; dy += 2) for (let dx = -R; dx <= R; dx += 2) { const c = e.home.x + dx, r = e.home.y + dy; if (c >= 0 && c < W && r >= 0 && r < H && vis[r * W + c]) { seen = true; break; } }
+    // базу знайдено, коли видно хоч одну споруду біля гільдії. Прапор і споруди в його зоні не рахуються
+    const seen = s.buildings.some(b => b.owner === e.index && b.hp > 0 && b.type !== 'flag' && b.type !== 'landmine' && b.flag == null && vis[b.cy * W + b.cx]);
     if (seen) { p.found.push(e.index); p.qc.found++; addXP(s, p, 50); note(p, '🔍 Знайдено ' + ['червону', 'синю', 'зелену', 'жовту'][e.index] + ' імперію · +50 слави', 'good'); const ep = e; if (ep) note(ep, '👁 Твою імперію помітили', 'bad'); }
   }
 }
@@ -1038,10 +1084,12 @@ function command(s, o, cmd) {
 // ============================================================
 function visibleCells(s, o) {
   const vb = s._vis || (s._vis = []); const vis = vb[o] || (vb[o] = new Uint8Array(W * H)); vis.fill(0);
+  if (winterPhase(s) >= 3) { vis.fill(1); return vis; }      // від початку Великої стужі (30 хв) карту видно всю
   const night = isNight(s) ? 0.62 : 1;
   const mark = (cx, cy, rr, nn) => { const r = Math.max(2, Math.round(rr * (nn || night))), r2 = r * r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r2) continue; const c = (cx | 0) + dx, rw = (cy | 0) + dy; if (c >= 0 && c < W && rw >= 0 && rw < H) vis[rw * W + c] = 1; } };
   const p = playerOf(s, o); if (!p) return vis; const scoutR = SCOUT_VISION[p.dozor] || 7;
   for (const u of s.units) if (u.owner === o) mark(u.x, u.y, u.scout ? scoutR : 4);
+  for (const q of s.posts) if (q.owner === o) mark(q.x, q.y, POST.vision, 1);                       // аванпост бачить однаково вдень і вночі
   const bc = has(p, 'beacons');
   for (const b of s.buildings) if (b.owner === o) mark(b.cx, b.cy, (b.type === 'guild' ? 7 : b.type === 'outpost' ? 7 : b.type === 'flag' ? FLAG.vision : b.type === 'landmine' ? 0  :5) + (bc && b.type !== 'landmine' ? 2 : 0), bc ? 1 : 0);
   return vis;
@@ -1075,13 +1123,18 @@ function serialize(s, o, full, vis) {
   }
   const mobs = []; for (const m of s.mobs) { if (!full && !seen(Math.round(m.x), Math.round(m.y))) continue; mobs.push({ i: m.id, t: m.type, x: r2(m.x), y: r2(m.y), h: Math.round(m.hp), m: m.maxHp, ak: (s.t - (m.lastAtk || -9)) < 0.2 ? 1 : 0 }); }
   const gifts = []; for (const g of s.gifts) { if (!full && !seen(g.x, g.y)) continue; gifts.push({ i: g.id, x: g.x, y: g.y, k: g.k, l: Math.ceil(g.exp - s.t) }); }
+  const posts = [];
+  for (const q of s.posts) {
+    const v = full || q.owner === o || seen(q.x, q.y); if (v && !full) meP.posts[q.id] = q.owner; const kn = v ? q.owner : meP.posts[q.id]; if (kn === undefined) continue;
+    posts.push({ i: q.id, x: q.x, y: q.y, o: kn, c: v ? q.cap : -1, l: v && q.cap >= 0 ? Math.ceil(POST.hold - q.capT) : 0 });
+  }
   const shots = []; for (const sh of s.shots) if (full || vis[(sh.y | 0) * W + (sh.x | 0)] === 1 || vis[(sh.ty | 0) * W + (sh.tx | 0)] === 1) shots.push(sh);
   const fx = []; for (const f of s.fx) if (full || vis[(f.y | 0) * W + (f.x | 0)] === 1) fx.push(f);
   const p = meP; const q = p.quests;
   const costs = { u: {}, b: {} }; for (const k in UNIT) costs.u[k] = unitCost(p, k); for (const k in BUILD) if (BUILD[k].cost) costs.b[k] = buildCost(p, k);
   const ups = {}; for (const w of ['plac', 'zod', 'dozor']) { const L = p[w] + 1; ups[w] = L > UPG_MAX[w] ? null : { L, need: 2 * L - 1, cost: upgradeCost(w, L) }; }
   return {
-    winner: s.winner, t: Math.floor(s.t), tf: r2(s.t), peace: Math.ceil(s.peace), units, buildings: builds, mobs, gifts, shots, fx, weather: s.weather, night: isNight(s), phase: winterPhase(s),
+    winner: s.winner, t: Math.floor(s.t), tf: r2(s.t), peace: Math.ceil(s.peace), units, buildings: builds, mobs, gifts, posts, shots, fx, weather: s.weather, night: isNight(s), phase: winterPhase(s),
     feed: s.feed.filter(f => s.t - f.at < 12),
     me: {
       index: p.index, color: p.color, alive: p.alive, res: { wood: Math.floor(p.res.wood), stone: Math.floor(p.res.stone), food: Math.floor(p.res.food), gold: Math.floor(p.res.gold) }, cap: storageCap(s, p),

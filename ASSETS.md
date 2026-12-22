@@ -16,6 +16,7 @@
 | Плац | `red_drill.webp`, `blue_drill.webp`, `green_drill.webp`, `yellow_drill.webp` | майданчик з опудалами й стійкою зі зброєю. Зараз — старий арсенал |
 | Зодчівня | `red_craft.webp`, `blue_craft.webp`, `green_craft.webp`, `yellow_craft.webp` | майстерня зодчого: креслення, риштування, кран |
 | Склад | `red_storage.webp`, `blue_storage.webp`, `green_storage.webp`, `yellow_storage.webp` | комора з ящиками й бочками |
+| Аванпост | `neutral_avanpost.webp` (нічийний) і `red_avanpost.webp`, `blue_avanpost.webp`, `green_avanpost.webp`, `yellow_avanpost.webp` | висока дозорна вежа з вогнищем нагорі; нічийна — сіра, без прапорів. Зараз — звичайна вежа. Усього 5 файлів |
 | Стіна (за бажанням) | `red_wall.webp`, `blue_wall.webp`, `green_wall.webp`, `yellow_wall.webp` | один сегмент, квадрат. Без файлу стіни з'єднуються самі, як зараз |
 
 ## Нейтральні монстри — по 1 файлу

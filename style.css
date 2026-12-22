@@ -1,8 +1,7 @@
 /* ============================================================
-   ЧОТИРИ ІМПЕРІЇ 9.1 — оформлення
+   ЧОТИРИ ІМПЕРІЇ 9.2 — оформлення
    Одна система: темна вороніла сталь, латунна облямівка, об’ємні кнопки, кольори імперій.
    ============================================================ */
-@font-face{font-family:FEIcons;src:url(fonts/fe-icons.woff2) format("woff2");font-weight:100 900;font-display:block;}
 @font-face{font-family:Rubik;src:url(fonts/rubik-cyrillic-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}
 @font-face{font-family:Rubik;src:url(fonts/rubik-cyrillic-ext-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0460-048F,U+0492-04AF,U+04B2-052F,U+20B4;}
 @font-face{font-family:Rubik;src:url(fonts/rubik-latin-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215;}
@@ -14,7 +13,7 @@
   --line:rgba(150,170,210,.15); --line2:rgba(150,170,210,.26);
   --brass:#7c6335; --brassHi:#c9a45a; --edge:#070a12;
   --steel:linear-gradient(180deg,#3a4a68,#263249 55%,#1f2a3f); --gold:linear-gradient(180deg,#ffe08a,#f2bd3d 52%,#dd9f22);
-  --ttl:"Alegreya SC",FEIcons,Georgia,serif;
+  --ttl:"Alegreya SC",Georgia,serif;
   --text:#eef2fa; --muted:#93a0b8; --dim:#5f6b82;
   --accent:#f5c542; --accent2:#ffdd7a; --accentInk:#1b1405;
   --ok:#3fbf6a; --bad:#e2566a;
@@ -26,7 +25,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;height:100%;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);
-  font-family:FEIcons,Rubik,-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none;}
+  font-family:Rubik,-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none;}
 button{font:inherit;color:inherit;cursor:pointer;}
 .hidden{display:none !important;}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
@@ -364,7 +363,7 @@ body.sheetopen #squadbar{display:none;}
 #ctxbar .ctxb.danger{background:rgba(70,18,28,.95);color:#ffb3be;border-color:rgba(226,86,106,.7);}
 #ctxbar .ctxb:disabled{opacity:.7;}
 body.sheetopen #ctxbar{display:none;}
-#ctxbar .ctxinfo.wide{flex-basis:100%;text-align:center;border-radius:12px;font-size:12px;background:rgba(14,19,30,.85);}
+#ctxbar .ctxinfo.wide{text-align:center;border-radius:12px;font-size:12px;background:rgba(14,19,30,.85);}
 #ctxbar .ctxb.act{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;border-radius:14px;padding:6px 10px;font-size:11.5px;}
 #ctxbar .ctxb.act b{font-size:19px;font-weight:400;line-height:1;}
 
@@ -513,7 +512,7 @@ body.pseudo-fs #top{padding-top:calc(2px + var(--sat));}
   #truceHud{top:calc(80px + var(--sat));} #killfeed{top:calc(110px + var(--sat));}
   #banner{top:calc(48px + var(--sat));max-width:44vw;}
   #pauseMini{top:calc(48px + var(--sat));}
-  #dbgbar{bottom:calc(64px + var(--sab)) !important;}
+  #dbgbar{bottom:calc(64px + var(--sab)) !important;left:calc(68px + var(--sal)) !important;}
   .tutcard{max-height:92vh;overflow-y:auto;padding:16px;} .tutcard p{margin-bottom:12px;}
   .modalcard{max-height:94vh;}
 }
@@ -612,7 +611,7 @@ button.chip{cursor:pointer;color:var(--text);font:inherit;}
    ============================================================ */
 .modalhead,.sheethead b,.pnhead,.tutcard h2,.endtitle,.pausetitle,#overTitle{font-family:var(--ttl);font-weight:800;letter-spacing:.3px;}
 .modalhead{font-size:25px;} .sheethead b,.pnhead{font-size:20px;line-height:1.1;} .tutcard h2,.endtitle{font-size:27px;} .pausetitle{font-size:26px;}
-.modalhead::first-letter,.sheethead b::first-letter{color:var(--brassHi);}
+.modalhead .ic,.sheethead .ic,.pnhead .ic{color:var(--brassHi);}
 .cardttl,.omttl,.cfghdr{letter-spacing:.2px;text-transform:none;font-size:13px;font-weight:700;color:var(--brassHi);}
 .sheet,.sidepanel,.pausecard,.tutcard{background:linear-gradient(180deg,#1a2336,#111827);border:1px solid var(--brass);border-radius:14px;
   box-shadow:inset 0 0 0 2px var(--edge),inset 0 0 0 3px rgba(201,164,90,.14),0 14px 40px rgba(0,0,0,.65);}
@@ -657,3 +656,9 @@ button.chip{cursor:pointer;color:var(--text);font:inherit;}
 @media (orientation:landscape) and (max-height:500px){#game:has(#tutGuide:not(.hidden)) #banner{top:calc(48px + var(--sat));left:auto;right:calc(var(--dockW) + 112px + var(--sar));transform:none;animation:none;max-width:28vw;}}
 #game:has(#tutGuide:not(.hidden)) #peace{display:none !important;}
 .endbig{font-family:var(--ttl);font-weight:800;font-size:46px;line-height:1;text-align:center;margin:0 0 6px;} .endbig.w{color:#f7cd5c;} .endbig.l{color:#e88a96;} .endtitle{font-size:19px;}
+/* 9.2: іконки — лише SVG */
+.ic{width:1.15em;height:1.15em;vertical-align:-.22em;fill:currentColor;flex:0 0 auto;pointer-events:none;}
+.dock b>.ic,.rail b>.ic,.gmb b>.ic,.ctxb b>.ic,.mm-nav b>.ic,.icon>.ic,.cemo>.ic,.pavatar>.ic{display:block;vertical-align:0;}
+.mm-nav b>.ic,.dock b>.ic,.rail b>.ic,.ctxb b>.ic,.icon>.ic{margin:0 auto;}
+@media (orientation:landscape) and (max-height:500px){.ccard .cn{font-size:12px;letter-spacing:-.2px;}}
+@media (orientation:portrait) and (max-width:520px){#peace{max-width:calc(100vw - 130px);font-size:11px;padding-left:9px;padding-right:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px;}}

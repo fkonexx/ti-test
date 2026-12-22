@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.1 — рендер світу
+//  ЧОТИРИ ІМПЕРІЇ 9.2 — рендер світу
 //  Місцевість (власні біоми з декором), територія, м'який туман війни,
 //  ніч, мінімапа. Карта малюється шматками (чанками) і кешується —
 //  щокадру лише кілька drawImage замість тисяч fillRect.
@@ -28,7 +28,7 @@ const BIOMES = [
 ];
 const TEX = 4;          // пікселів на клітинку в базовій текстурі
 const CH = 8;           // клітинок у чанку
-const OUTSIDE = '#06080d';
+const OUTSIDE = '#090c14';
 
 // Базова текстура: кольори біомів з органічними (хвилястими) межами та плавними переходами
 function buildTerrainBase(biomesArr, w, h, tr) {
@@ -227,14 +227,16 @@ function paintWater(g, map, c0, r0, c1, r1, p) {
 // Один раз рахуємо безшовну плитку 16×16 клітинок (рельєф зі світлом із північного заходу),
 // а край хребта — маскою по клітинках із шумом, тож він нерівний і без «сходинок».
 function mtTile() {
-  if (mtTile._cv) return mtTile._cv; const N = 384, cells = 16;
-  const pn = (x, y, per, sd) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const h = (a, b) => hh(((a % per) + per) % per, ((b % per) + per) % per, sd); const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  if (mtTile._cv) return mtTile._cv; const N = 512, cells = 16;
+  // градієнтний шум (Перлін): без вертикальних і горизонтальних смуг, які давав простий
+  const GA = {}, gr = (sd, per) => { const k = sd + ':' + per; if (GA[k]) return GA[k]; const a = new Float32Array(per * per * 2); for (let i = 0; i < per * per; i++) { const t = hh(i % per, (i / per) | 0, sd) * 6.2832; a[i * 2] = Math.cos(t); a[i * 2 + 1] = Math.sin(t); } return (GA[k] = a); };
+  const pn = (x, y, per, sd) => { const A = gr(sd, per), xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10), x0 = xi % per, y0 = yi % per, x1 = (x0 + 1) % per, y1 = (y0 + 1) % per; const a = (y0 * per + x0) * 2, b = (y0 * per + x1) * 2, c = (y1 * per + x0) * 2, d = (y1 * per + x1) * 2; const A0 = A[a] * xf + A[a + 1] * yf, B0 = A[b] * (xf - 1) + A[b + 1] * yf, C0 = A[c] * xf + A[c + 1] * (yf - 1), D0 = A[d] * (xf - 1) + A[d + 1] * (yf - 1); const p = A0 + (B0 - A0) * u, q = C0 + (D0 - C0) * u; return 0.5 + (p + (q - p) * v) * 0.95; };
   const hgt = new Float32Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * cells, v = y / N * cells; let h = 0, am = 0.55; for (let o = 0; o < 4; o++) { const f = 0.375 * (1 << o); h += am * (1 - Math.abs(2 * pn(u * f, v * f, cells * f, 61 + o) - 1)); am *= 0.48; } hgt[y * N + x] = h; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * cells, v = y / N * cells; let h = 0, am = 0.55; for (let o = 0; o < 4; o++) { const f = 0.25 * (1 << o); h += am * (1 - Math.abs(2 * pn(u * f, v * f, cells * f, 61 + o) - 1) * (o < 2 ? 1.5 : 1.1)); am *= 0.5; } hgt[y * N + x] = h; }
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), im = g.createImageData(N, N), d = im.data;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const H = (a, b) => hgt[((b + N) % N) * N + (a + N) % N]; const h = H(x, y);
-    const L = Math.max(0.28, Math.min(1.5, 0.82 + (H(x + 2, y + 2) - H(x - 2, y - 2)) * -5.2));
+    const L = Math.max(0.28, Math.min(1.5, 0.82 + (H(x + 2, y + 2) - H(x - 2, y - 2)) * -4.6));
     const k = Math.max(0, Math.min(1, (h - 0.35) / 0.6)); let R = 62 + 58 * k, G = 66 + 57 * k, B = 80 + 52 * k;
     const sn = Math.max(0, Math.min(1, (h - 0.84) / 0.06)); R += (226 - R) * sn; G += (233 - G) * sn; B += (242 - B) * sn;
     const i = (y * N + x) * 4; d[i] = R * L; d[i + 1] = G * L; d[i + 2] = B * L; d[i + 3] = 255;
@@ -246,7 +248,7 @@ function prepMount(map) {
   for (let i = 0; i < W2 * H2; i++) { if (t[i] === 4) map.mv[i] = 1; else { D[i] = 0; q.push(i); } }
   for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W2, y = (i / W2) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = x + dx, r = y + dy; if (c < 0 || c >= W2 || r < 0 || r >= H2) continue; const j = r * W2 + c; if (D[j] < 0) { D[j] = D[i] + 1; q.push(j); } } }
   const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2; const g = cv.getContext('2d'), im = g.createImageData(W2, H2);       // що далі від долини, то темніше
-  for (let i = 0; i < W2 * H2; i++) { const v = D[i] < 0 ? 30 : D[i]; im.data[i * 4] = 8; im.data[i * 4 + 1] = 11; im.data[i * 4 + 2] = 20; const ex = i % W2, ey = (i / W2) | 0, e = Math.min(ex, ey, W2 - 1 - ex, H2 - 1 - ey); im.data[i * 4 + 3] = Math.max(0, Math.min(150, (v - 3) * 16), 199 - e * 60); } g.putImageData(im, 0, 0); map.mdark = cv;
+  for (let i = 0; i < W2 * H2; i++) { const v = D[i] < 0 ? 30 : D[i]; im.data[i * 4] = 9; im.data[i * 4 + 1] = 12; im.data[i * 4 + 2] = 20; const ex = i % W2, ey = (i / W2) | 0, e = Math.min(ex, ey, W2 - 1 - ex, H2 - 1 - ey); im.data[i * 4 + 3] = Math.max(0, Math.min(150, (v - 3) * 16), 255 - e * 42); } g.putImageData(im, 0, 0); map.mdark = cv;
 }
 function paintMountains(g, map, c0, r0, c1, r1, p) {
   prepMount(map); const W2 = map.W, H2 = map.H, mv = map.mv; const at = (c, r) => mv[Math.max(0, Math.min(H2 - 1, r)) * W2 + Math.max(0, Math.min(W2 - 1, c))];
@@ -284,7 +286,7 @@ function initWorldRender() {
   RV.terrCv = document.createElement('canvas'); RV.terrCv.width = W; RV.terrCv.height = H; RV.terrCtx = RV.terrCv.getContext('2d'); RV.terrImg = RV.terrCtx.createImageData(W, H);
   RV.fogCv = document.createElement('canvas'); RV.fogCv.width = W; RV.fogCv.height = H; RV.fogCtx = RV.fogCv.getContext('2d'); RV.fogImg = RV.fogCtx.createImageData(W, H);
   RV.terrDirty = true; RV.layersDirty = true; RV.miniStatic = null; BG.need = true; BG.cell = 0; BG.ready = new Set(); BG.dirty = new Set();
-  RV.cloudN = new Float32Array(W * H); for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) RV.cloudN[r * W + c] = Math.max(0, Math.min(1, (fbm(c * 0.13, r * 0.13, 41) - 0.3) * 2.2));   // «хмари» в тумані
+  RV.cloudN = new Float32Array(W * H); for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) RV.cloudN[r * W + c] = Math.max(0, Math.min(1, (fbm(c * 0.13, r * 0.13, 41) - 0.3) * 2.2)) * Math.max(0, Math.min(1, (Math.min(c, r, W - 1 - c, H - 1 - r) - 1) / 10));   // «хмари» в тумані
   RV.mini = document.getElementById('minimap'); if (RV.mini) { RV.miniCtx = RV.mini.getContext('2d'); setupMinimap(); }
 }
 function markWorldDirty() { RV.terrDirty = true; RV.layersDirty = true; }
@@ -298,7 +300,8 @@ function updateWorldLayers() {
     const v = gridArr[i], j = i * 4; let o = -1, a = 0;
     if (v !== -2) { o = v; a = 52; } else if (seen[i] && mem[i] >= 0) { o = mem[i]; a = 40; }
     if (o >= 0) { const c = TEAM_RGB[o]; td[j] = c[0]; td[j + 1] = c[1]; td[j + 2] = c[2]; td[j + 3] = a; } else td[j + 3] = 0;
-    const n = RV.cloudN[i]; fd[j] = 7 + n * 30; fd[j + 1] = 10 + n * 34; fd[j + 2] = 19 + n * 44; fd[j + 3] = v !== -2 ? 0 : seen[i] ? 150 : 214 + n * 41;
+    // нерозвідане — суцільна темрява: ні біомів, ні ріки, ні гір. Розвідане, але зараз не видно — напівпрозоре
+    const un = v === -2 && !seen[i], n = un ? RV.cloudN[i] : 0.3; fd[j] = 9 + n * 13; fd[j + 1] = 12 + n * 15; fd[j + 2] = 20 + n * 20; fd[j + 3] = v !== -2 ? 0 : un ? 255 : 140;
   }
   RV.terrCtx.putImageData(RV.terrImg, 0, 0); RV.fogCtx.putImageData(RV.fogImg, 0, 0); RV.miniDirty = true; RV.layersReady = true;
 }
@@ -344,7 +347,8 @@ function paintTile(cx, cy) {
   if (c0 < BG.bc0 || r0 < BG.br0 || c0 >= BG.bc0 + BG.bw || r0 >= BG.br0 + BG.bh) return;
   g.setTransform(BG.dpr, 0, 0, BG.dpr, -BG.bc0 * ppc, -BG.br0 * ppc);           // світові CSS-пікселі → пікселі полотна
   g.save(); g.beginPath(); g.rect(c0 * C, r0 * C, cw * C, chh * C); g.clip();
-  g.imageSmoothingEnabled = false; g.drawImage(getChunk(ppc, cx, cy), c0 * C, r0 * C, cw * C, chh * C);
+  let known = false; for (let r = Math.max(0, r0 - 1); r <= Math.min(H - 1, r0 + chh) && !known; r++) for (let c = Math.max(0, c0 - 1); c <= Math.min(W - 1, c0 + cw); c++) { const i = r * W + c; if (seen[i] || gridArr[i] !== -2) { known = true; break; } }
+  g.imageSmoothingEnabled = false; if (known) g.drawImage(getChunk(ppc, cx, cy), c0 * C, r0 * C, cw * C, chh * C);
   // територія і туман: крихітні полотна (1 піксель = клітинка) з запасом 1 клітинку для м'яких країв
   const pc0 = Math.max(0, c0 - 1), pr0 = Math.max(0, r0 - 1), pc1 = Math.min(W, c0 + cw + 1), pr1 = Math.min(H, r0 + chh + 1);
   g.imageSmoothingEnabled = true;
@@ -405,16 +409,7 @@ function bgCovers() {
   return !near;
 }
 // Викликається щокадру (екранні координати)
-// за межами карти — ті самі гори, темніші, а не чорна порожнеча
-function drawOutside() {
-  const x0 = camX, y0 = camY, x1 = camX + W * CELL, y1 = camY + H * CELL, vw = innerWidth, vh = innerHeight; if (x0 <= 0 && y0 <= 0 && x1 >= vw && y1 >= vh) return;
-  if (!drawOutside.p) { const T = mtTile(), c = document.createElement('canvas'); c.width = c.height = T.width; const g = c.getContext('2d'); g.drawImage(T, 0, 0); g.fillStyle = 'rgba(8,11,20,.78)'; g.fillRect(0, 0, c.width, c.height); drawOutside.p = ctx.createPattern(c, 'repeat'); }
-  const k = CELL * 16 / 384; drawOutside.p.setTransform(new DOMMatrix([k, 0, 0, k, camX, camY])); ctx.fillStyle = drawOutside.p; ctx.imageSmoothingEnabled = true; ctx.beginPath();
-  if (y0 > 0) ctx.rect(0, 0, vw, y0); if (y1 < vh) ctx.rect(0, y1, vw, vh - y1); const a = Math.max(0, y0), b = Math.min(vh, y1);
-  if (x0 > 0) ctx.rect(0, a, x0, b - a); if (x1 < vw) ctx.rect(x1, a, vw - x1, b - a); ctx.fill();
-}
-function drawWorldBG(now, pinching) { drawWorldBG0(now, pinching); drawOutside(); }
-function drawWorldBG0(now, pinching) {
+function drawWorldBG(now, pinching) {
   updateWorldLayers();
   const levelOK = isZoomLevel(CELL) && !mapOverview;
   if (levelOK && !pinching) {
@@ -437,6 +432,9 @@ function drawWorldBG0(now, pinching) {
   if (x > 0 || y > 0 || x + w < innerWidth || y + h < innerHeight) { ctx.fillStyle = OUTSIDE; ctx.fillRect(0, 0, innerWidth, innerHeight); }
   if (BG.cell === CELL && BG.dpr === DPR) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(BG.cv, Math.round(x * DPR), Math.round(y * DPR)); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
   else { ctx.imageSmoothingEnabled = true; ctx.drawImage(BG.cv, x, y, w, h); }   // під час щипка
+  ctx.fillStyle = OUTSIDE;   // рівний край карти, без волосяної лінії
+  if (camX > 0) ctx.fillRect(camX - 2, 0, 4, innerHeight); if (camY > 0) ctx.fillRect(0, camY - 2, innerWidth, 4);
+  if (camX + W * CELL < innerWidth) ctx.fillRect(camX + W * CELL - 2, 0, 4, innerHeight); if (camY + H * CELL < innerHeight) ctx.fillRect(0, camY + H * CELL - 2, innerWidth, 4);
 }
 // плавне «доїжджання» масштабу до найближчого рівня
 let zoomAnim = null;
@@ -483,6 +481,7 @@ function drawMinimap(now) {
   }
   const g = RV.miniCtx, s = px / W, d = Math.max(1, px / 110); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(RV.miniStatic, 0, 0);
   for (const b of st.buildings) { if (b.t === 'landmine' || b.t === 'wall') continue; g.fillStyle = COL[IDX[b.o]]; const k = (b.t === 'guild' ? 4 : 2.2) * d; g.fillRect(b.x * s + s / 2 - k / 2, b.y * s + s / 2 - k / 2, k, k); if (b.t === 'guild') { g.strokeStyle = '#fff'; g.lineWidth = d; g.strokeRect(b.x * s + s / 2 - k / 2, b.y * s + s / 2 - k / 2, k, k); } }
+  for (const q of st.posts || []) { const k = 3.6 * d, x = q.x * s + s / 2, y = q.y * s + s / 2; g.fillStyle = q.o >= 0 ? COL[IDX[q.o]] : '#e6dcc0'; g.strokeStyle = '#0d1017'; g.lineWidth = d; g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k, y); g.lineTo(x, y + k); g.lineTo(x - k, y); g.closePath(); g.fill(); g.stroke(); }
   for (const u of st.units) { g.fillStyle = u.o === me.index ? '#ffffff' : COL[IDX[u.o]]; g.fillRect(u.x * s + s / 2 - d, u.y * s + s / 2 - d, 2 * d, 2 * d); }
   g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.5 * d;
   g.strokeRect(-camX / CELL * s, -camY / CELL * s, innerWidth / CELL * s, innerHeight / CELL * s);
