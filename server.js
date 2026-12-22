@@ -126,14 +126,14 @@ function startDebugGame(room) {
   socket.emit('gameStarted', startPayload(room, { debug: true }));
   runLoop(room); broadcastLobby(room);
 }
-// навчання: 1 на 1 проти тихої бази, швидкість ×2, досвід ×3, зима на 5-й хвилині
+// навчання: 1 на 1 проти тихої бази, швидкість ×2, досвід ×2, зиму вмикає крок навчання
 function startTutorial(socket, name) {
   leaveCurrentRoom(socket);
   const code = newRoomCode(); const room = { code, host: socket.id, started: false, players: [], state: null, loop: null, tutorial: true, speed: 2 }; rooms[code] = room;
   room.players.push({ id: socket.id, name: (name || 'Ти').slice(0, 16), index: 0, color: COLORS[0], connected: true });
   room.players.push({ id: 'BOT_' + code, name: 'Тренувальна база', index: 1, color: COLORS[1], connected: false });
   socket.data.room = code; socket.data.index = 0; socket.data.debug = false; socket.join(code);
-  initRoomGame(room, { tutorial: true, peace: 30, xpMul: 3, winter: { w: 300, b: 375, c: 450 }, bots: [1] }); room.started = true;
+  initRoomGame(room, { tutorial: true, peace: 0, xpMul: 2, winter: { w: 1e9, b: 2e9, c: 3e9 }, bots: [1] }); room.started = true;
   socket.emit('joined', { code, index: 0, color: COLORS[0], host: true });
   socket.emit('gameStarted', startPayload(room, { tutorial: true }));
   runLoop(room);
@@ -252,4 +252,4 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 db.init().catch(e => console.error('db init', e));
-server.listen(PORT, () => console.log('Чотири Імперії 9.4 — сервер на порту ' + PORT));
+server.listen(PORT, () => console.log('Чотири Імперії 9.5 — сервер на порту ' + PORT));

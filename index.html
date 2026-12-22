@@ -20,6 +20,7 @@
 
   <!-- ===== ВХІД ===== -->
   <section id="auth" class="screen">
+    <button class="icon langb al" data-lo title="Мова" aria-label="Мова" data-raw></button>
     <div class="card authwrap">
       <div class="brand">
         <div class="emblem"><i class="sh red"></i><i class="sh blue"></i><i class="sh green"></i><i class="sh yellow"></i></div>
@@ -36,7 +37,7 @@
       <div id="authMsg" class="authmsg"></div>
       <button id="authSubmit" class="btn primary big">Увійти</button>
       <button id="guestBtn" class="btn quiet">Грати гостем · без збереження статистики</button>
-      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.4</span></div>
+      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.5</span></div>
     </div>
   </section>
 
@@ -48,7 +49,8 @@
         <span class="pinfo"><span class="pname" id="pName">Гравець</span><span class="psub" id="pSub">Профіль і статистика</span></span>
       </button>
       <div class="mm-icons">
-        <button id="menuMusicBtn" class="icon" aria-label="Музика">🎵</button>
+        <button class="icon langb" data-lo title="Мова" aria-label="Мова" data-raw></button>
+      <button id="menuMusicBtn" class="icon" aria-label="Музика">🎵</button>
         <button id="menuFsBtn" class="icon" title="Весь екран" aria-label="Весь екран">⛶</button>
       </div>
     </header>
@@ -74,7 +76,7 @@
       <button id="boardBtn"><b>🏆</b><span>Лідери</span></button>
       <button id="newsBtn"><b>✨</b><span>Що нового</span><em id="newsBadge" class="badge-new hidden">1</em></button>
     </nav>
-    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.4</span></div>
+    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.5</span></div>
     <input id="nameInput" type="hidden" />
   </section>
   <div id="friendsBox" class="modal hidden">
@@ -171,7 +173,7 @@
       <button id="techBtn" class="dock"><b>🏛</b><span>Гільдія</span><em id="techBadge" class="cnt dot hidden"></em></button>
     </nav>
 
-    <div id="tutOverlay" class="hidden"></div>
+    <div id="tutRing" class="hidden"><i></i></div>
     <div id="overlay" class="hidden">
       <div class="card panel"><h2 id="overTitle">&#8212;</h2><button id="againBtn" class="btn primary big">Нова гра</button></div>
     </div>
@@ -190,14 +192,23 @@
     <div class="card modalcard wide">
       <button class="pclose" id="infoClose" aria-label="Закрити">✕</button>
       <div class="modalhead">📋 Інформація</div>
-      <div id="infoTabs" class="tabs5"><button data-t="units">Герої</button><button data-t="builds">Споруди</button><button data-t="perks">Перки</button><button data-t="mobs">Монстри</button><button data-t="lore">Легенда</button></div>
+      <div id="infoTabs" class="tabs5"><button data-t="basics">Основи</button><button data-t="units">Герої</button><button data-t="builds">Споруди</button><button data-t="perks">Перки</button><button data-t="mobs">Монстри</button><button data-t="lore">Легенда</button></div>
       <div id="infoBody" class="wbody"></div>
+    </div>
+  </div>
+  <div id="langOverlay" class="modal over hidden">
+    <div class="card modalcard langcard">
+      <button class="pclose" data-lx aria-label="Закрити">✕</button>
+      <div class="modalhead">🌍 Мова</div>
+      <button class="btn second big" data-l="uk" data-raw>Українська</button>
+      <button class="btn second big" data-l="en" data-raw>English</button>
+      <button class="btn second big" data-l="de" data-raw>Deutsch</button>
     </div>
   </div>
   <div id="tutOffer" class="modal hidden">
     <div class="card modalcard offercard">
       <div class="modalhead">🎓 Ласкаво просимо!</div>
-      <p>Пройди коротке навчання — 6 хвилин, гра йде вдвічі швидше. Покажемо мости, перки, Заставу й облогу.</p>
+      <p>Навчання проведе за руку: по одному кроку, з підсвіткою, куди тиснути. Це 10 хвилин, і вийти можна будь-коли.</p>
       <button id="tutYes" class="btn primary big">Пройти навчання</button>
       <button id="tutNo" class="btn quiet">Пропустити — я розберуся</button>
     </div>
@@ -226,12 +237,15 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="lang.js"></script>
+  <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script src="changelog.js"></script>
   <script src="sprites.js"></script>
   <script src="render.js"></script>
   <script src="terrain.js"></script>
   <script src="screens.js"></script>
+  <script src="tutorial.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

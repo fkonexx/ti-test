@@ -214,7 +214,7 @@ function drawWorldBG(now, pinching) {
     else if (!bgCovers()) placeBG(false);
     // домальовуємо змінені/нові плитки: спершу видимі, потім запас (кілька за кадр)
     if (BG.dirty.size) {
-      const end = performance.now() + 7, vis = visibleTiles(), go = (k) => { const [cx, cy] = k.split(',').map(Number), ppc = BG.cell * BG.dpr; if (TW.w && TR.ok && !RV.chunks.has(ppc + ':' + cx + ':' + cy) && tileKnown(cx, cy)) { askChunk(ppc, cx, cy); if (!BG.ready.has(k) || BG.fog.has(k)) { BG.fog.delete(k); paintTile(cx, cy, true); } return performance.now() > end; } BG.dirty.delete(k); BG.fog.delete(k); paintTile(cx, cy); return performance.now() > end; }; let stop = false;
+      const end = performance.now() + 7, vis = visibleTiles(), go = (k) => { const [cx, cy] = k.split(',').map(Number), ppc = BG.cell * BG.dpr; if (cx < 0 || cy < 0 || cx * CH >= W || cy * CH >= H) { BG.dirty.delete(k); BG.fog.delete(k); return false; } if (TW.w && TR.ok && !RV.chunks.has(ppc + ':' + cx + ':' + cy) && tileKnown(cx, cy)) { askChunk(ppc, cx, cy); if (!BG.ready.has(k) || BG.fog.has(k)) { BG.fog.delete(k); paintTile(cx, cy, true); } return performance.now() > end; } BG.dirty.delete(k); BG.fog.delete(k); paintTile(cx, cy); return performance.now() > end; }; let stop = false;
       for (const k of vis) if (!stop && BG.dirty.has(k)) stop = go(k);
       if (!stop) for (const k of [...BG.dirty]) if (go(k)) break;
     }

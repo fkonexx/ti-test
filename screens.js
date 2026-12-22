@@ -1,9 +1,9 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.4 — екрани поза боєм:
+//  ЧОТИРИ ІМПЕРІЇ 9.5 — екрани поза боєм:
 //  підсумок бою, профіль, лідерборд, «Інформація» (числа приходять із game.js через /info.json)
 // ============================================================
 const esc = s => String(s == null ? '' : s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = n => (+n || 0).toLocaleString('uk-UA');
+const nf = n => (+n || 0).toLocaleString(LOCALE);
 const plural = (n, a, b, c) => { const d = n % 10, h = n % 100; return h > 10 && h < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
 const aimg = (n, cls) => `<img class="${cls || ''}" src="assets/${n}.webp?v=${SPV}" alt="" loading="lazy">`;
 
@@ -13,8 +13,8 @@ function rankOf(w) { let i = 0; while (i + 1 < RANKS.length && w >= RANKS[i + 1]
 
 // ---------- профіль ----------
 function profileHTML(p, matches, own) {
-  const wr = p.games ? Math.round(p.wins / p.games * 100) : 0, r = rankOf(p.wins || 0), nm = p.nickname || 'Гравець', left = r.next ? r.next[0] - p.wins : 0, per = v => p.games ? (v / p.games).toFixed(v / p.games < 10 ? 1 : 0).replace('.', ',') : '0';
-  let h = `<div class="pf-top"><div class="crest r${r.i}"><b>${esc((nm[0] || '?').toUpperCase())}</b></div><div class="pf-id"><h2>${esc(nm)}${own ? '<button class="mini" id="editNameBtn" aria-label="Змінити ім’я">✏</button>' : ''}</h2>`
+  const wr = p.games ? Math.round(p.wins / p.games * 100) : 0, r = rankOf(p.wins || 0), nm = p.nickname || 'Гравець', left = r.next ? r.next[0] - p.wins : 0, per = v => p.games ? (v / p.games).toFixed(v / p.games < 10 ? 1 : 0).replace('.', LANG === 'en' ? '.' : ',') : '0';
+  let h = `<div class="pf-top"><div class="crest r${r.i}"><b>${esc((nm[0] || '?').toUpperCase())}</b></div><div class="pf-id"><h2 data-raw>${esc(nm)}${own ? '<button class="mini" id="editNameBtn" aria-label="Змінити ім’я">✏</button>' : ''}</h2>`
     + `<div class="pf-rank">${r.name}${p.guest ? ' · гість' : p.username ? ' · @' + esc(p.username) : ''}</div>`
     + (r.next ? `<div class="pf-bar"><i style="width:${Math.round((p.wins - r.from) / (r.next[0] - r.from) * 100)}%"></i></div><small>Ще ${left} ${plural(left, 'перемога', 'перемоги', 'перемог')} до звання «${r.next[1]}»</small>` : '<small>Найвище звання</small>') + '</div></div>';
   if (p.guest) h += '<div class="pf-note">Гість не зберігає статистику. Створи акаунт, щоб потрапити в лідерборд.</div>';
@@ -24,7 +24,7 @@ function profileHTML(p, matches, own) {
 }
 function matchesHTML(ms) {
   if (!ms || !ms.length) return '<div class="roomsempty">Ще немає зіграних боїв.</div>';
-  const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }); };
+  const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); };
   return `<div class="form">${ms.slice(0, 10).map(m => `<i class="${m.result === 'win' ? 'w' : 'l'}">${m.result === 'win' ? 'П' : 'Х'}</i>`).join('')}</div><div class="mlist">` + ms.map(m => { const w = m.result === 'win'; return `<div class="mrow ${w ? 'w' : 'l'}">${aimg((m.color || 'red') + '_guild')}<div><b>${w ? 'Перемога' : 'Поразка'}</b><small>${day(m.at)}${day(m.at) ? ' · ' : ''}${m.players || 2} ${plural(m.players || 2, 'гравець', 'гравці', 'гравців')}</small></div><span>⚔ ${nf(m.kills)}</span><span>⏱ ${fmtTime(m.duration)}</span></div>`; }).join('') + '</div>';
 }
 function openProfile(tab) {
@@ -42,9 +42,9 @@ function renderBoard(d) {
   const b = $g('profBody'); if (!b || !$g('ptBoard').classList.contains('on')) return; const L = Array.isArray(d) ? d : (d && d.list) || [], mine = profile && !profile.guest ? profile.id : -1;
   if (!L.length) { b.innerHTML = '<div class="roomsempty">Поки порожньо. Зіграй перший бій!</div>'; return; }
   const wr = u => u.games ? Math.round(u.wins / u.games * 100) : 0, pod = [L[1], L[0], L[2]], cl = ['blue', 'yellow', 'red'], pl = [2, 1, 3];
-  let h = `<div class="podium">${pod.map((u, i) => u ? `<button class="p${pl[i]}${u.id === mine ? ' me' : ''}" data-u="${u.id || ''}">${pl[i] === 1 ? '<i class="cr">👑</i>' : ''}${aimg(cl[i] + '_' + (pl[i] === 1 ? 'commander' : pl[i] === 2 ? 'sword' : 'spear'))}<b>${esc(u.nickname)}</b><small>${rankOf(u.wins).name}</small><span><em>${pl[i]}</em>${nf(u.wins)} ${plural(u.wins, 'перемога', 'перемоги', 'перемог')}</span></button>` : '<div></div>').join('')}</div>`;
-  h += '<div class="lb"><div class="lbh"><span>№</span><span>Гравець</span><span>Перемоги</span><span>Бої</span><span>%</span></div>' + L.map((u, i) => `<button class="lbr${u.id === mine ? ' me' : ''}" data-u="${u.id || ''}"><span class="n n${i + 1}">${i + 1}</span><span class="nm"><b>${esc(u.nickname)}</b><small>${rankOf(u.wins).name}</small></span><span class="v">${nf(u.wins)}</span><span>${nf(u.games)}</span><span>${wr(u)}</span></button>`).join('');
-  if (d.me && d.me > L.length) h += `<div class="lbr me"><span class="n">${d.me}</span><span class="nm"><b>${esc(profile.nickname)}</b><small>${rankOf(profile.wins).name}</small></span><span class="v">${nf(profile.wins)}</span><span>${nf(profile.games)}</span><span>${wr(profile)}</span></div>`;
+  let h = `<div class="podium">${pod.map((u, i) => u ? `<button class="p${pl[i]}${u.id === mine ? ' me' : ''}" data-u="${u.id || ''}">${pl[i] === 1 ? '<i class="cr">👑</i>' : ''}${aimg(cl[i] + '_' + (pl[i] === 1 ? 'commander' : pl[i] === 2 ? 'sword' : 'spear'))}<b data-raw>${esc(u.nickname)}</b><small>${rankOf(u.wins).name}</small><span><em>${pl[i]}</em>${nf(u.wins)} ${plural(u.wins, 'перемога', 'перемоги', 'перемог')}</span></button>` : '<div></div>').join('')}</div>`;
+  h += '<div class="lb"><div class="lbh"><span>№</span><span>Гравець</span><span>Перемоги</span><span>Бої</span><span>%</span></div>' + L.map((u, i) => `<button class="lbr${u.id === mine ? ' me' : ''}" data-u="${u.id || ''}"><span class="n n${i + 1}">${i + 1}</span><span class="nm"><b data-raw>${esc(u.nickname)}</b><small>${rankOf(u.wins).name}</small></span><span class="v">${nf(u.wins)}</span><span>${nf(u.games)}</span><span>${wr(u)}</span></button>`).join('');
+  if (d.me && d.me > L.length) h += `<div class="lbr me"><span class="n">${d.me}</span><span class="nm"><b data-raw>${esc(profile.nickname)}</b><small>${rankOf(profile.wins).name}</small></span><span class="v">${nf(profile.wins)}</span><span>${nf(profile.games)}</span><span>${wr(profile)}</span></div>`;
   b.innerHTML = h + '</div><p class="hint">Місце — за кількістю перемог. Тапни гравця, щоб побачити його профіль.</p>';
   b.querySelectorAll('[data-u]').forEach(x => x.onclick = () => { if (x.dataset.u) socket.emit('getProfile', { id: x.dataset.u }); });
 }
@@ -74,21 +74,37 @@ function chartHTML(H0, R, time) {
 }
 
 // ---------- «Інформація» ----------
-let INFO = null, infoTab = 'units';
+let INFO = null, infoTab = 'basics';
 const TX = {
   sword: 'Основа війська. Дешевий, швидко наймається.', archer: 'Б’є здалеку, але крихка. Тримай за мечниками.', spear: 'Довший удар і більше здоров’я, ніж у мечника.', mage: 'Вражає всіх поруч із ціллю.', priest: 'Не б’ється. Лікує найпораненішого воїна поруч.', assassin: 'Найшвидший воїн. Зручно ловити магів і лучниць.', commander: 'Не б’ється. Воїни навколо завдають більше шкоди. Лише один на імперію.', ram: 'Подвійна шкода спорудам. Слабкий проти людей.', catapult: 'Б’є по площі з найбільшої відстані. Повільна, потребує охорони.', scout: 'Не б’ється. Розвідує карту, підбирає дари й ставить прапори. Не займає місця в армії.',
   guild: 'Серце імперії. Впаде — ти програв. Поки стоїть Застава, гільдію не поранити.', outpost: 'Захищає гільдію і стріляє. У ній прокачують Дозор. Після руйнування не відбудувати.', farmstead: 'Потроху дає всі чотири ресурси.', drill: 'Відкриває нових воїнів і посилює армію.', craft: 'Відкриває нові споруди й розширює зону будівництва.', farm: 'Дає їжу. Найкраще — на рівнині та чорноземі.', lumber: 'Дає дерево. Найкраще — у лісі.', mine: 'Дає камінь. На Золотій косі — золото.', storage: 'Збільшує ліміт кожного ресурсу.', barracks: 'Наймає воїнів і дає місця в армії.', wall: 'Не пускає ворога. Сусідні стіни з’єднуються.', tower: 'Стріляє по ворогах сама.', market: 'Міняє ресурси 3:1. Уночі закритий.', workshop: 'Потрібна для тарана й катапульти.', cannon: 'Потужний постріл по площі.', landmine: 'Невидима пастка. Вибухає під ворогом.', flag: 'Дає власну землю далеко від гільдії. Ставить розвідник, відкриває Дозор 2.',
   wolf: 'Зграї по три біля імперій.', bandit: 'Табори по три.', troll: 'Стереже бічні мости.', guardian: 'Стереже Золоту косу. Б’є по площі.',
 };
 const CLN = { std: 'Стандартний', elite: 'Елітний', siege: 'Облоговий' };
-function openInfo() { $g('infoOverlay').classList.remove('hidden'); const go = () => infoRender(infoTab); if (INFO) return go(); $g('infoBody').innerHTML = '<div class="roomsempty">Завантаження…</div>'; fetch('info.json').then(r => r.json()).then(j => { INFO = j; go(); }).catch(() => { $g('infoBody').innerHTML = '<div class="roomsempty">Не вдалося завантажити. Спробуй ще раз.</div>'; }); }
-const dec = v => String(Math.round(v * 100) / 100).replace('.', ',');
+function openInfo(tab) { if (tab) infoTab = tab; $g('infoOverlay').classList.remove('hidden'); const go = () => infoRender(infoTab); if (INFO) return go(); $g('infoBody').innerHTML = '<div class="roomsempty">Завантаження…</div>'; fetch('info.json').then(r => r.json()).then(j => { INFO = j; go(); }).catch(() => { $g('infoBody').innerHTML = '<div class="roomsempty">Не вдалося завантажити. Спробуй ще раз.</div>'; }); }
+const dec = v => String(Math.round(v * 100) / 100).replace('.', LANG === 'en' ? '.' : ',');
 function costTxt(c) { return ['wood', 'stone', 'food', 'gold'].filter(k => c && c[k]).map(k => `<i>${curIcon(k, RES_EMO[k])}${c[k]}</i>`).join('') || '<i>безкоштовно</i>'; }
 function infoRender(t) {
   infoTab = t; document.querySelectorAll('#infoTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); const b = $g('infoBody'), I = INFO; b.scrollTop = 0; let h = '';
   const bar = (i, l, v, mx, txt) => `<div class="st"><span>${i} ${l}</span><div><i style="width:${Math.max(2, Math.min(100, v / mx * 100))}%"></i></div><b>${txt}</b></div>`;
   const row = (l, v) => `<div class="kv"><span>${l}</span><b>${v}</b></div>`;
-  if (t === 'units') {
+  if (t === 'basics') {
+    h = '<div class="bas">' + [
+      ['🏛', 'Мета', 'Твоя гільдія має вистояти останньою. Поки стоїть Застава, гільдію не поранити.'],
+      ['🕊', 'Мир', 'Перші 1,5 хвилини військо й розвідник стоять на місці. Будуйся й наймай.'],
+      ['📦', 'Ресурси', 'Споруди добувають самі. Біом під спорудою змінює видобуток. Ліміт збільшує Склад.'],
+      ['⚔', 'Військо', 'Обери воїнів і тапни карту: дійдуть і поб’ються самі. Облога ламає споруди, але потребує охорони.'],
+      ['🔭', 'Розвідник', 'Відкриває туман, збирає дари ріки, ставить прапори. Базу ворога знайдено, коли видно споруду біля його гільдії.'],
+      ['✨', 'Слава й перки', 'Слава піднімає рівень гільдії. На кожному парному рівні обираєш один перк із чотирьох.'],
+      ['📜', 'Завдання', 'Кожні 4 хвилини всі отримують ті самі три завдання. Обери одне. Не встиг — згоріло.'],
+      ['🏗', 'Відбудова', 'Знищені Хутір, Плац і Зодчівню можна відбудувати безкоштовно за 60 секунд. Заставу — ні.'],
+      ['🌉', 'Ріка', 'Перейти можна лише трьома мостами. На Золотій косі шахта дає золото.'],
+      ['🗼', 'Аванпости', 'По одному на кожному березі. Протримай воїна в колі хвилину без ворогів, і він твій.'],
+      ['🌙', 'День і ніч', 'Уночі видно гірше, а Базар зачинений.'],
+      ['❄', 'Зима', '20-та хвилина: видобуток −30%. 25-та: Застави слабшають. 30-та: Застави падають, гільдії мерзнуть.'],
+      ['🖥', 'Клавіші', 'B будувати, U найм, H розвідник, T гільдія, Q вміння, A уся армія, 1–4 групи, 0 воїни поза групами, M карта, пробіл — додому.'],
+    ].map(q => `<div><span>${q[0]}</span><b>${q[1]}</b><p>${q[2]}</p></div>`).join('') + '</div>';
+  } else if (t === 'units') {
     h += '<p class="hint l">Числа без перків і прокачки. Шкода залежить від того, хто кого б’є — таблиця внизу.</p><div class="icards">';
     for (const [k, n, w, lv] of UNIT_INFO.concat([['scout', 'Розвідник', '', 0]])) {
       const u = I.unit[k]; h += `<div class="ic1"><div class="ih">${aimg('red_' + SPRITE_NAME[k])}<div><h3>${n}</h3><small>${k === 'scout' ? 'Безкоштовний, з’являється сам' : CLN[u.cls] + ' · ' + (w === 'plac' ? 'Плац ' : 'Зодчівня ') + lv + (u.workshop ? ' + Майстерня' : '')}</small>${k === 'scout' ? '' : `<div class="cst">${costTxt(u.cost)}</div>`}</div></div><p>${TX[k]}</p>`;
@@ -102,7 +118,7 @@ function infoRender(t) {
   } else if (t === 'builds') {
     h += '<p class="hint l">Споруди відкриває Зодчівня. Споруда, яку не чіпали хвилину, потроху ремонтується.</p><div class="icards">';
     for (const k of ['guild', 'outpost', 'drill', 'craft', 'farmstead', 'farm', 'lumber', 'mine', 'storage', 'barracks', 'wall', 'tower', 'market', 'workshop', 'cannon', 'landmine', 'flag']) {
-      const u = I.build[k], im = 'red_' + (SPRITE_NAME[k] || k); h += `<div class="ic1"><div class="ih">${aimg(im)}<div><h3>${BNAME[k]}</h3><small>${k === 'guild' || k === 'outpost' ? 'Є на старті' : k === 'flag' ? 'Дозор 2' : u.zod ? 'Зодчівня ' + u.zod : 'Є на старті, можна відбудувати'}${u.max ? ' · не більше ' + u.max : k === 'landmine' ? ' · не більше ' + I.mineMax : ''}</small>${u.cost ? `<div class="cst">${costTxt(u.cost)}</div>` : ''}</div></div><p>${TX[k]}</p>` + bar('❤', 'Міцність', u.hp, 2400, u.hp);
+      const u = I.build[k], im = 'red_' + (SPRITE_NAME[k] || k); h += `<div class="ic1"><div class="ih">${aimg(im)}<div><h3>${BNAME[k]}</h3><small>${k === 'guild' || k === 'outpost' ? 'Є на старті' : k === 'flag' ? 'Дозор 2' : u.zod ? 'Зодчівня ' + u.zod : 'Є на старті. Відбудова безкоштовна, ' + u.time + ' с'}${u.max ? ' · не більше ' + u.max : k === 'landmine' ? ' · не більше ' + I.mineMax : ''}</small>${u.cost ? `<div class="cst">${costTxt(u.cost)}</div>` : ''}</div></div><p>${TX[k]}</p>` + bar('❤', 'Міцність', u.hp, 2400, u.hp);
       if (u.dmg) h += bar('⚔', 'Шкода', u.dmg, 28, u.dmg) + bar('🎯', 'Дальність', u.range, 7, dec(u.range)) + row('Постріл кожні', dec(u.cd) + ' с'); if (u.splash) h += row('По площі', `радіус ${dec(u.splash)}, ${Math.round(u.splashPct * 100)}% шкоди`);
       if (u.res) { h += row('Видобуток', dec(I.rate * 60) + ' за хвилину'); const m = I.biome.map((q, i) => [q[u.kind], BIOMES[i].name]).filter(q => q[0] !== 1 && q[1] !== BIOMES[6].name).sort((a, c) => c[0] - a[0]); h += m.map(q => row(q[1], '×' + dec(q[0]))).join(''); if (k === 'mine') h += row('На Золотій косі', dec(I.goldRate * 60) + ' золота за хвилину'); }
       if (k === 'farmstead') h += row('Кожного ресурсу', dec(I.farmstead * 60) + ' за хвилину'); if (k === 'storage') h += row('Ліміт', `+${I.capStorage} (на старті ${I.capBase})`); if (k === 'barracks') h += row('Місць в армії', '+' + I.army);
