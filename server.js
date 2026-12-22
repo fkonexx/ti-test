@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.3 — сервер (мережа, кімнати, акаунти)
+//  ЧОТИРИ ІМПЕРІЇ 9.4 — сервер (мережа, кімнати, акаунти)
 //  Уся ігрова логіка — у game.js
 // ============================================================
 const express = require('express');
@@ -14,6 +14,7 @@ const app = express();
 app.use(express.static(__dirname, { setHeaders(res, p) { if (/[\\/](assets|music|sprites)[\\/]/.test(p)) res.setHeader('Cache-Control', 'public, max-age=604800'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/sprites.json', (req, res) => { let l = []; try { l = require('fs').readdirSync(path.join(__dirname, 'assets')); } catch (e) {} res.setHeader('Cache-Control', 'no-cache'); res.json(l); });   // які малюнки є — клієнт не просить відсутніх
+app.get('/info.json', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.json(G.info()); });   // числа для розділу «Інформація»
 app.get('/health', (req, res) => res.send('ok'));
 const server = http.createServer(app);
 const io = new Server(server, { perMessageDeflate: { threshold: 1024 } });
@@ -68,9 +69,10 @@ function broadcast(room) {
   if (room.debug) { const sock = io.sockets.sockets.get(room.host); if (sock) sendState(sock, room, sock.data.index, !room.debugFog, 'd'); return; }
   for (const p of room.players) { const sock = io.sockets.sockets.get(p.id); if (sock) sendState(sock, room, p.index, false, p.index); }
 }
+function thin(a, n) { if (a.length <= n) return a; const o = []; for (let i = 0; i < n; i++) o.push(a[Math.round(i * (a.length - 1) / (n - 1))]); return o; }
 function finishGame(room, winner) {
   const s = room.state; if (!s) return; s.winner = winner; if (room.loop) { clearInterval(room.loop); room.loop = null; }
-  broadcast(room); io.to(room.code).emit('gameOver', { winner, stats: G.buildStats(s), tutorial: !!room.tutorial });
+  broadcast(room); io.to(room.code).emit('gameOver', { winner, stats: G.buildStats(s), tutorial: !!room.tutorial, time: Math.floor(s.t), names: Object.fromEntries((room.players || []).filter(p => p.name).map(p => [p.index, p.name])), hist: thin(s.hist || [], 80) });
   if (!room.debug && !room.tutorial) saveMatchStats(room, winner);
 }
 function saveMatchStats(room, winner) {
@@ -175,7 +177,7 @@ io.on('connection', (socket) => {
   socket.on('logout', () => { socket.data.userId = null; socket.data.nick = null; });
   socket.on('setNick', async ({ nickname } = {}) => { if (!socket.data.userId) return; const nn = (nickname || '').trim().slice(0, 16); if (!nn) return; await db.api().setNickname(socket.data.userId, nn).catch(() => {}); socket.data.nick = nn; const u = await db.api().getById(socket.data.userId).catch(() => null); if (u) socket.emit('profileSelf', db.publicProfile(u)); });
   socket.on('getProfile', async ({ id } = {}) => { const u = await db.api().getById(+id).catch(() => null); if (!u) return; const matches = await db.api().getMatches(u.id, 10).catch(() => []); socket.emit('profileView', { profile: db.publicProfile(u), matches }); });
-  socket.on('getLeaderboard', async () => { const lb = await db.api().leaderboard(20).catch(() => []); socket.emit('leaderboard', lb); });
+  socket.on('getLeaderboard', async () => { const list = await db.api().leaderboard(20).catch(() => []); const me = socket.data.userId ? await db.api().rankOf(socket.data.userId).catch(() => null) : null; socket.emit('leaderboard', { list, me }); });
   socket.on('enterTest', () => startDebug(socket));
   socket.on('startTutorial', ({ name } = {}) => startTutorial(socket, name));
   socket.on('createRoom', ({ name, isPublic } = {}) => {
@@ -250,4 +252,4 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 db.init().catch(e => console.error('db init', e));
-server.listen(PORT, () => console.log('Чотири Імперії 9.3 — сервер на порту ' + PORT));
+server.listen(PORT, () => console.log('Чотири Імперії 9.4 — сервер на порту ' + PORT));

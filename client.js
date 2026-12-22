@@ -2,7 +2,7 @@
 //  ЧОТИРИ ІМПЕРІЇ 9.3 — клієнт (логіка, інтерфейс, мережа)
 //  Рендер світу (біоми, туман, мінімапа) — у render.js
 // ============================================================
-const GAME_VERSION = '9.3.0';
+const GAME_VERSION = '9.4.0';
 const socket = io();
 const me = { index: -1, color: null, host: false, id: null, debug: false };
 let gameKind = 'multi', roomPublic = true, roomsTimer = null, quickPending = false, quickTimer = null;
@@ -121,7 +121,7 @@ let ctxSig = '';
 function refreshCtx() {
   if (!el.ctxbar || !st) return; const btns = [];
   if (abilityMode) btns.push('<span class="ctxinfo wide">🪨 Каменепад: тапни ворожі споруди, які бачиш</span><button class="ctxb" data-a="abCancel">✕ Скасувати</button>');
-  else if (sel.scout) { btns.push('<span class="ctxinfo">🔭 Розвідник: тапни, куди йти</span>'); if (st.me && st.me.flags > 0) btns.push(`<button class="ctxb hot" data-a="placeFlag">🚩 Поставити прапор (${st.me.flags})</button>`); else if (st.me && st.me.flagCap > st.me.flagsTotal) btns.push('<button class="ctxb" data-a="buyFlag">🚩 Купити прапор</button>'); }
+  else if (sel.scout) { if (st.me && st.me.flags > 0) btns.push(`<button class="ctxb hot" data-a="placeFlag">🚩 Поставити прапор (${st.me.flags})</button>`); else if (st.me && st.me.flagCap > st.me.flagsTotal) btns.push('<button class="ctxb" data-a="buyFlag">🚩 Купити прапор</button>'); }
   else if (sel.units.size) {
     btns.push('<button class="ctxb act" data-a="stop"><b>🛡</b>Стояти</button>');
     btns.push('<button class="ctxb act" data-a="home"><b>🏠</b>Додому</button>');
@@ -143,12 +143,20 @@ function refreshCtx() {
       if (b.t !== 'guild' && b.t !== 'outpost') btns.push(`<button class="ctxb danger" data-a="demolish" data-i="${b.i}">🗑 Знести</button>`);
     }
   } }
-  const html = btns.join('');
-  if (html === ctxSig) { renderSquads(); return; } ctxSig = html;
-  if (btns.length) { el.ctxbar.innerHTML = html; el.ctxbar.classList.remove('hidden'); el.ctxbar.querySelectorAll('.ctxb').forEach(x => x.onclick = () => ctxAction(x.dataset.a, +x.dataset.i, x.dataset.w)); }
+  const html = btns.join('') + (sel.units.size ? '<!--u-->' : '');
+  if (html === ctxSig) { selChip(); renderSquads(); return; } ctxSig = html;
+  if (btns.length || sel.units.size) { el.ctxbar.innerHTML = '<div id="selchip" class="hidden"></div>' + html; el.ctxbar.classList.remove('hidden'); el.ctxbar.querySelectorAll('.ctxb').forEach(x => x.onclick = () => ctxAction(x.dataset.a, +x.dataset.i, x.dataset.w)); }
   else el.ctxbar.classList.add('hidden');
-  el.ctxbar.classList.toggle('units', !!(sel.units.size && !sel.scout));
+  el.ctxbar.classList.toggle('units', !!(sel.units.size && !sel.scout)); selChip();
   renderSquads();
+}
+// обрано одного — його ХП, кількох — скільки їх. Оновлюється окремо від кнопок, щоб тап не «губився»
+let chipSig = '';
+function selChip() {
+  const c = document.getElementById('selchip'); if (!c) { chipSig = ''; return; } const us = sel.units.size ? st.units.filter(u => sel.units.has(u.i)) : []; let h = '';
+  if (us.length === 1) { const u = us[0], k = Math.max(0, Math.min(1, u.h / u.m)), n = u.s ? 'Розвідник' : (UNIT_INFO.find(q => q[0] === u.t) || [0, ''])[1]; h = `<b>${n}</b><i class="${k > 0.5 ? '' : k > 0.25 ? 'mid' : 'low'}"><u style="width:${Math.round(k * 100)}%"></u></i><span>${u.h}/${u.m}</span>`; }
+  else if (us.length) h = `<span>Обрано: <b>${us.length}</b></span>`;
+  if (!c.firstChild || h !== chipSig) { chipSig = h; c.innerHTML = h; c.classList.toggle('hidden', !h); }
 }
 function ctxAction(a, i, w) {
   if (a === 'placeFlag') { socket.emit('command', { type: 'placeFlag' }); banner('🚩 Прапор ставиться на місці розвідника…'); }
@@ -280,7 +288,7 @@ window.addEventListener('DOMContentLoaded', () => {
   { const rb = $('roomsBtn'); if (rb) rb.onclick = () => openRooms(); }
   { const rc = $('roomsClose'); if (rc) rc.onclick = () => closeRooms(); }
   { const rr = $('roomsRefresh'); if (rr) rr.onclick = () => socket.emit('listRooms'); }
-  { const en = $('editNameBtn'); if (en) en.onclick = () => editName(); }
+  $('ptStats').onclick = () => profileTab('me'); $('ptBoard').onclick = () => profileTab('board'); $('boardBtn').onclick = () => openProfile('board'); $('infoBtn').onclick = () => openInfo(); $('infoClose').onclick = () => $('infoOverlay').classList.add('hidden'); document.querySelectorAll('#infoTabs button').forEach(b => b.onclick = () => infoRender(b.dataset.t));
   { const pc = $('profClose'); if (pc) pc.onclick = () => $g('profileOverlay').classList.add('hidden'); }
   { const lo = $('logoutBtn'); if (lo) lo.onclick = () => doLogout(); }
   { const mf = $('menuFsBtn'); if (mf) mf.onclick = () => goFullscreen(); }
@@ -292,7 +300,6 @@ window.addEventListener('DOMContentLoaded', () => {
   { const as = $('authSubmit'); if (as) as.onclick = () => submitAuth(); }
   { const gu = $('guestBtn'); if (gu) gu.onclick = () => playGuest(); }
   { const ap = $('authPass'); if (ap) ap.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }); }
-  { const a = $('ptStats'), b = $('ptMatches'), c2 = $('ptBoard'); if (a) a.onclick = () => profileTab('stats'); if (b) b.onclick = () => profileTab('matches'); if (c2) c2.onclick = () => profileTab('board'); }
   { const vc = $('viewClose'); if (vc) vc.onclick = () => $g('viewOverlay').classList.add('hidden'); }
   socket.on('online', n => { document.querySelectorAll('.js-online').forEach(b => b.textContent = n + ' онлайн'); });
   socket.on('roomList', list => {
@@ -329,7 +336,6 @@ window.addEventListener('DOMContentLoaded', () => {
   $('scoutBtn').onclick = () => { closeMenus(); closePanels(); selectScout(); };
   $('techBtn').onclick = () => { const open = isOpen(el.techPanel); attackMode = false; buildMode = null; buildable = null; closeMenus(); closePanels(); if (!open) openGuild(); modes(); };
   { const ab = $('abilityBtn'); if (ab) ab.onclick = () => useAbility(); }
-  { const lb = $('loreBtn'); if (lb) lb.onclick = () => $g('loreOverlay').classList.remove('hidden'); const lc = $('loreClose'); if (lc) lc.onclick = () => $g('loreOverlay').classList.add('hidden'); }
   { const ty = $('tutYes'), tn = $('tutNo'); if (ty) ty.onclick = () => { $g('tutOffer').classList.add('hidden'); socket.emit('startTutorial', { name: profile ? profile.nickname : 'Ти' }); }; if (tn) tn.onclick = () => $g('tutOffer').classList.add('hidden'); }
   const sb = $('selBtn'); if (sb) sb.onclick = () => { selectMode = !selectMode; sb.classList.toggle('on', selectMode); $('selIco').textContent = selectMode ? '⬚' : '✋'; $('selTxt').textContent = selectMode ? 'Рамка' : 'Рух'; banner(selectMode ? '⬚ Рамка: обведи воїнів пальцем, щоб обрати' : '✋ Рух: палець рухає карту'); };
   const mb = $('modeBtn'); if (mb) mb.onclick = () => fitWholeMap();
@@ -359,7 +365,7 @@ socket.on('lobby', d => {
     if (p.id === socket.id) myReady = !!p.ready;
     const li = document.createElement('li');
     const rdy = p.ready ? '<span class="badge rdy">✓ готовий</span>' : (p.connected ? '' : '<span class="badge">офлайн</span>');
-    li.innerHTML = `<span class="dot ${p.color}"></span>${p.name}` + (p.id === d.host ? '<span class="badge">господар</span>' : '') + rdy + (p.userId ? '<span class="vprof">›</span>' : '');
+    li.innerHTML = `<span class="dot ${p.color}"></span>${esc(p.name)}` + (p.id === d.host ? '<span class="badge">господар</span>' : '') + rdy + (p.userId ? '<span class="vprof">›</span>' : '');
     if (p.userId) { li.classList.add('clickable'); li.onclick = () => socket.emit('getProfile', { id: p.userId }); }
     el.playerList.appendChild(li);
   });
@@ -383,7 +389,7 @@ function renderRooms(list) {
     const full = r.players >= r.max, inGame = r.started, dis = full || inGame;
     const status = inGame ? ('⚔ Бій іде · ' + fmtTime(r.elapsed)) : (full ? 'Повна' : '🕓 Очікування');
     const label = inGame ? 'Іде бій' : (full ? 'Повна' : 'Увійти');
-    return `<div class="roomitem"><div class="ri-main"><b>${r.host}</b><small>#${r.code} · 👥 ${r.players}/${r.max} · ${status}</small></div>`
+    return `<div class="roomitem"><div class="ri-main"><b>${esc(r.host)}</b><small>#${r.code} · 👥 ${r.players}/${r.max} · ${status}</small></div>`
       + `<button class="ri-join${dis ? ' dis' : ''}" data-join="${r.code}"${dis ? ' disabled' : ''}>${label}</button></div>`;
   }).join('');
   el2.querySelectorAll('[data-join]').forEach(b => b.onclick = () => socket.emit('joinRoom', { code: b.dataset.join, name: profile ? profile.nickname : 'Гість' }));
@@ -400,20 +406,6 @@ function renderProfile() {
   const wr = profile.games ? Math.round(profile.wins / profile.games * 100) : 0;
   const sub = $g('pSub'); if (sub) sub.textContent = (profile.guest ? 'Гість · ' : '') + (profile.games ? `🎮 ${profile.games} · 🏆 ${profile.wins} · ${wr}%` : 'Новий гравець');
 }
-function statRows(p) { const wr = p.games ? Math.round(p.wins / p.games * 100) : 0; return [['🎮 Ігор', p.games], ['🏆 Перемог', p.wins], ['💀 Поразок', p.losses], ['📈 % перемог', wr + '%'], ['⚔ Вбито', p.kills], ['👥 Створено військ', p.made], ['🏗 Збудовано', p.built], ['🏚 Знищено споруд', p.razed], ['📦 Ресурсів', p.gathered], ['🏛 Макс. гільдія', p.bestGuild]]; }
-function renderStatsInto(el2, p) { if (el2) el2.innerHTML = statRows(p).map(([l, v]) => `<div class="prow"><span>${l}</span><b>${v}</b></div>`).join(''); }
-function renderMatchesInto(el2, matches) { if (!el2) return; if (!matches || !matches.length) { el2.innerHTML = '<div class="roomsempty">Ще немає зіграних матчів.</div>'; return; } el2.innerHTML = matches.map(m => { const win = m.result === 'win'; return `<div class="matchrow ${win ? 'win' : 'loss'}"><span class="dot ${m.color || 'red'}"></span><b>${win ? 'Перемога' : 'Поразка'}</b><small>⏱ ${fmtTime(m.duration)} · 👥 ${m.players} · ⚔ ${m.kills}</small></div>`; }).join(''); }
-function renderBoard(lb) { const el2 = $g('profBoard'); if (!el2) return; if (!lb || !lb.length) { el2.innerHTML = '<div class="roomsempty">Поки порожньо — зіграй перший матч!</div>'; return; } el2.innerHTML = lb.map((u, i) => `<div class="matchrow"><span class="place">#${i + 1}</span><b>${u.nickname}</b><small>🏆 ${u.wins} · 🎮 ${u.games} · ⚔ ${u.kills}</small></div>`).join(''); }
-function renderView(d) { const ov = $g('viewOverlay'); if (!ov) return; const p = d.profile; $g('vName').textContent = p.nickname; $g('vUser').textContent = '@' + p.username; const av = $g('vAvatar'); if (av) av.textContent = p.nickname[0] ? p.nickname[0].toUpperCase() : '🛡'; renderStatsInto($g('vStats'), p); renderMatchesInto($g('vMatches'), d.matches); ov.classList.remove('hidden'); }
-function profileTab(t) {
-  ['ptStats', 'ptMatches', 'ptBoard'].forEach((id, i) => { const b = $g(id); if (b) b.classList.toggle('on', ['stats', 'matches', 'board'][i] === t); });
-  const s = $g('profStats'), m = $g('profMatches'), b = $g('profBoard');
-  if (s) s.style.display = t === 'stats' ? 'flex' : 'none'; if (m) m.style.display = t === 'matches' ? 'block' : 'none'; if (b) b.style.display = t === 'board' ? 'block' : 'none';
-  if (t === 'stats') renderStatsInto(s, profile);
-  else if (t === 'matches') renderMatchesInto(m, myMatches);
-  else if (t === 'board') { if (b) b.innerHTML = '<div class="roomsempty">Завантаження…</div>'; socket.emit('getLeaderboard'); }
-}
-function openProfile() { if (!profile) return; const ov = $g('profileOverlay'); if (!ov) return; const nm = profile.nickname || 'Гравець'; $g('pName2').textContent = nm + (profile.guest ? ' (гість)' : ''); const av = $g('pAvatar2'); if (av) av.textContent = nm[0] ? nm[0].toUpperCase() : '🛡'; const lo = $g('logoutBtn'); if (lo) lo.style.display = profile.guest ? 'none' : 'block'; profileTab('stats'); ov.classList.remove('hidden'); }
 function editName() { if (!profile) return; const v = prompt('Новий нікнейм (до 16):', profile.nickname || ''); if (v === null) return; const nn = v.trim().slice(0, 16); if (!nn) return; if (profile.guest) { profile.nickname = nn; renderProfile(); openProfile(); } else socket.emit('setNick', { nickname: nn }); }
 function banner2(t) { let e = document.getElementById('menuToast'); if (!e) { e = document.createElement('div'); e.id = 'menuToast'; document.body.appendChild(e); } e.textContent = t; e.classList.add('show'); clearTimeout(banner2._t); banner2._t = setTimeout(() => e.classList.remove('show'), 2600); }
 function goFullscreen() {
@@ -581,7 +573,7 @@ function updateScoutBtn() {
 }
 function myUnits() { return st ? st.units.filter(u => u.o === me.index && !u.s) : []; }
 function selectAll() { sel.units = new Set(myUnits().map(u => u.i)); sel.building = null; sel.scout = false; refreshCtx(); }
-function selectScout() { const sc = st && st.units.find(u => u.o === me.index && u.s); if (sc) { const was = sel.scout; sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; if (was) { camX = innerWidth / 2 - (sc.x * CELL + CELL / 2); camY = innerHeight / 2 - (sc.y * CELL + CELL / 2); } banner('🔭 Розвідник обрано — тапни, куди йти' + (st.me && st.me.flags > 0 ? ' або постав прапор' : '') + (was ? '' : ' · ще раз — камера до нього')); flash(document.getElementById('scoutBtn')); } else banner('🔭 Розвідник повернеться до гільдії за ' + fmtTime(st.me.scoutRespawn)); refreshCtx(); }
+function selectScout() { const sc = st && st.units.find(u => u.o === me.index && u.s); if (sc) { const was = sel.scout; sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; if (was) { camX = innerWidth / 2 - (sc.x * CELL + CELL / 2); camY = innerHeight / 2 - (sc.y * CELL + CELL / 2); } flash(document.getElementById('scoutBtn')); } else banner('🔭 Розвідник повернеться до гільдії за ' + fmtTime(st.me.scoutRespawn)); refreshCtx(); }
 function nearestBarracks() { const bs = st ? st.buildings.filter(b => b.o === me.index && b.t === 'barracks') : []; return bs[0] || null; }
 function produce(type) {
   if (!st || !st.me) return; const M = st.me; const info = UNIT_INFO.find(x => x[0] === type); if (!info) return;
@@ -723,7 +715,7 @@ function zoomAt(mx, my, ratio) { if (mapOverview) { mapOverview = false; documen
 function finalizeBox() {
   const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1); const ids = [];
   for (const u of myUnits()) { const sx = u.x * CELL + CELL / 2 + camX, sy = u.y * CELL + CELL / 2 + camY; if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) ids.push(u.i); }
-  if (ids.length) { sel.units = new Set(ids); sel.building = null; sel.scout = false; sel.diplo = null; banner('Обрано воїнів: ' + ids.length); sfx('select'); refreshCtx(); }
+  if (ids.length) { sel.units = new Set(ids); sel.building = null; sel.scout = false; sel.diplo = null; sfx('select'); refreshCtx(); }
 }
 function tap(px, py) {
   if (!st) return;
@@ -735,7 +727,7 @@ function tap(px, py) {
   const uids = st.units.filter(u => u.o === me.index && !u.s && Math.round(u.x) === col && Math.round(u.y) === row).map(u => u.i);
   if (uids.length) { sel.units = new Set(uids); sel.building = null; sel.scout = false; sfx('select'); refreshCtx(); return; }
   const sc = st.units.find(u => u.o === me.index && u.s && Math.round(u.x) === col && Math.round(u.y) === row);
-  if (sc) { sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; sfx('select'); banner('🔭 Розвідник обрано'); refreshCtx(); return; }
+  if (sc) { sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; sfx('select'); refreshCtx(); return; }
   const b = st.buildings.find(bb => bb.t !== 'landmine' && bb.x === col && bb.y === row) || st.buildings.find(bb => bb.x === col && bb.y === row) || (!sel.units.size && st.buildings.find(bb => bb.x === col && bb.y === row + 1 && ['tower', 'outpost', 'guild', 'flag'].includes(bb.t)));
   if (b && !(sel.units.size && b.o !== me.index)) {
     sel.building = b.i; sel.units.clear(); sel.scout = false; sfx('select');
@@ -1059,7 +1051,7 @@ function showTutorial() {
     ['📦 Ресурси', 'Ферми, лісорубки й шахти збирають самі. Ліміт — склад (150, кожен 📦 Склад +100). Золото — для еліти, облоги, прапорів і старших рівнів. Базар: 3:1, лише вдень.'],
     ['⚔ Армія', 'Стандартні герої б’ють людей, облога (таран, катапульта) — ×2 по спорудах, але без охорони гине. Внизу — загони «Усі» і 1–4. Тапни карту — йдуть і б’ються дорогою.'],
     ['🐺 Монстри й дари', 'Вовки й розбійники біля дому, тролі біля мостів, Древній страж на Косі — розбий табір заради слави й ресурсів. Ріка викидає на береги дари — підбери будь-ким.'],
-    ['📜 Завдання', 'Гільдія пропонує три завдання — бери одне, 4 хвилини на виконання. Нагорода однакова для всіх і росте з часом гри.'],
+    ['📜 Завдання', 'Гільдія пропонує три завдання — однакові для всіх. Обери одне. Кожні 4 хвилини пропозиція змінюється для всіх разом: не встиг — завдання згоріло, виконав раніше — чекай на наступні. Нагорода росте з часом гри.'],
     ['❄ Зима', 'Після 20-ї хвилини — зима (видобуток −30%), на 25-й — хуртовина, на 30-й — велика стужа: Застави падають, а гільдії мерзнуть. Матч не затягнеться.'],
     ['🏁 Уперед!', 'Меню гри ☰ (вгорі праворуч) — пауза, чат, звук і ця довідка. Клавіші: B будувати, U найм, H розвідник, T гільдія, Q вміння, A уся армія, 0 — воїни поза групами.'],
   ];
@@ -1138,18 +1130,6 @@ function createDbgBar() {
 }
 function updateDbg() { const b = document.getElementById('dbgSwitch'); if (!b) return; b.textContent = '🔧 За: ' + (CNAME[me.color] || '') + ' ▸'; b.style.background = COL[me.color] || '#f5c542'; b.style.color = '#0d1017'; }
 
-function showEnd(d) {
-  el.overlay.classList.remove('hidden');
-  endMusic = d.winner === me.index ? 'win' : 'lose'; updateMusic();
-  if (gameKind === 'multi' && profile && !profile.guest && authToken) socket.emit('authToken', { token: authToken });   // сервер зберіг статистику — оновлюємо профіль/історію
-  const rows = [...d.stats].sort((a, b) => (b.index === d.winner) - (a.index === d.winner) || (b.alive - a.alive) || (b.guildLevel - a.guildLevel) || (b.kills - a.kills));
-  const winTxt = d.winner === -1 ? 'Нічия' : `Перемогла <span style="color:${COL[IDX[d.winner]]}">${CNAME[IDX[d.winner]]}</span> імперія`;
-  const won = d.winner === me.index; let html = `<div class="endbig ${won ? 'w' : 'l'}">${d.winner === -1 ? 'Нічия' : won ? 'Перемога!' : 'Поразка'}</div>${d.winner === -1 ? '' : `<h2 class="endtitle">${winTxt}</h2>`}${d.tutorial ? '<p class="endsub">Навчання пройдено! Тепер — «Швидка гра».</p>' : ''}<div class="statwrap">`; let place = 0;
-  for (const p of rows) { place++; html += `<div class="statcard" style="border-color:${COL[IDX[p.index]]}"><div class="sc-h"><span class="place">#${place}</span><span class="dot ${p.color}"></span><b>${CNAME[p.color]}</b>${p.index === d.winner ? ' 👑' : ''}${p.alive ? '' : ' <small class="mut">вибула</small>'}</div><div class="sc-g"><span>🗺 територія<b>${p.territory}</b></span><span>⚔ вбито<b>${p.kills}</b></span><span>💀 втрати<b>${p.lost}</b></span><span>🏚 знищено споруд<b>${p.razed}</b></span><span>🏗 збудовано<b>${p.built}</b></span><span>👥 створено військ<b>${p.made}</b></span><span>📦 ресурсів<b>${p.gathered}</b></span><span>🏛 гільдія<b>ур.${p.guildLevel}</b></span></div></div>`; }
-  html += `</div><button id="againBtn2" class="btn big">Нова гра</button>`;
-  el.overlay.querySelector('.panel').innerHTML = html; el.overlay.querySelector('.panel').classList.add('endpanel');
-  document.getElementById('againBtn2').onclick = () => returnToMenu();
-}
 function pseudoFS() {
   document.body.classList.toggle('pseudo-fs');
   const on = document.body.classList.contains('pseudo-fs');
@@ -1166,6 +1146,7 @@ let orderMenu = null, groupMenu = null, orderMode = 'attack', orderTarget = 'all
 const groups = { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set() };
 let mkt = { from: 'wood', to: 'gold', get: 5 };
 
+function questWait(q) { return (q.done ? 'Завдання виконано. ' : '') + 'Наступні — за ' + fmtTime(q.next); }
 // ---- гільдія: рівень, перки, завдання ----
 let guildSig = '';
 function openGuild() { el.techPanel.classList.remove('hidden'); guildSig = ''; renderGuild(); syncDock(); }
@@ -1176,7 +1157,7 @@ function renderGuild() {
   if (sig === guildSig) {
     const T = (k, v) => { const e = el.techPanel.querySelector('[data-t="' + k + '"]'); if (e && e.textContent !== v) e.textContent = v; }, B = (k, v) => { const e = el.techPanel.querySelector('[data-w="' + k + '"]'); if (e) e.style.width = v + '%'; };
     T('xp', M.lvl >= 20 ? 'максимум' : M.xp + ' / ' + M.xpNeed + ' слави'); B('xp', Math.round(Math.min(1, M.xp / M.xpNeed) * 100)); T('win', winterText());
-    if (q.active) { T('qt', `${q.active.prog}/${q.active.n} · лишилось ${fmtTime(q.active.left)}`); B('q', Math.round(q.active.prog / q.active.n * 100)); } else T('qn', 'Нові завдання — за ' + fmtTime(q.next));
+    if (q.active) { T('qt', `${q.active.prog}/${q.active.n} · лишилось ${fmtTime(q.active.left)}`); B('q', Math.round(q.active.prog / q.active.n * 100)); } else T('qn', questWait(q));
     return;
   }
   guildSig = sig;
@@ -1198,8 +1179,8 @@ function renderGuild() {
   // завдання
   h += `<div class="omttl">📜 Завдання гільдії <small>для всіх · нагорода ${q.reward} слави</small></div>`;
   if (q.active) { const a = q.active; h += `<div class="quest act"><b>${a.text}</b><div class="qbar"><span data-w="q" style="width:${Math.round(a.prog / a.n * 100)}%"></span></div><small data-t="qt">${a.prog}/${a.n} · лишилось ${fmtTime(a.left)}</small></div>`; }
-  else if (q.cards.length) h += '<div class="qcards">' + q.cards.map((c, i) => `<button class="quest" data-q="${i}"><small>${c.type === 'fight' ? '⚔ бій' : c.type === 'map' ? '🗺 карта' : '🌾 господарство'}</small><b>${c.text}</b><span>Взяти · 4 хв</span></button>`).join('') + '</div>';
-  else h += `<div class="quest mut" data-t="qn">Нові завдання — за ${fmtTime(q.next)}</div>`;
+  else if (q.cards.length) h += '<div class="qcards">' + q.cards.map((c, i) => `<button class="quest" data-q="${i}"><small>${c.type === 'fight' ? '⚔ бій' : c.type === 'map' ? '🗺 карта' : '🌾 господарство'}</small><b>${c.text}</b><span data-t="qc">Взяти · лишилось ${fmtTime(q.next)}</span></button>`).join('') + '</div>';
+  else h += `<div class="quest mut" data-t="qn">${questWait(q)}</div>`;
   // зима
   h += `<div class="omttl">❄ Зима</div><div class="sheethint" data-t="win">${winterText()}</div>`;
   el.techPanel.innerHTML = h;
@@ -1299,7 +1280,7 @@ function tutorialTick() {
 function pruneGroups() { if (!st) return; const alive = new Set(st.units.map(u => u.i)); for (const n of [1, 2, 3, 4]) for (const id of [...groups[n]]) if (!alive.has(id)) groups[n].delete(id); }
 function armyIds() { return myUnits().filter(u => !u.nc).map(u => u.i); }   // вся армія (без дипломатів/розвідки)
 function assignGroup(n) { if (!sel.units.size) { banner('Спершу виділи воїнів'); return; } for (const id of sel.units) { for (const g of [1, 2, 3, 4]) groups[g].delete(id); groups[n].add(id); } banner('Група ' + n + ': ' + groups[n].size + ' юнітів'); sfx('select'); }
-function selectGroupUnits(n) { pruneGroups(); if (!groups[n].size) { banner('Група ' + n + ' порожня'); return; } sel.units = new Set(groups[n]); sel.building = null; sel.scout = false; sel.diplo = null; sfx('select'); refreshCtx(); banner('Обрано групу ' + n + ' (' + groups[n].size + ')'); }
+function selectGroupUnits(n) { pruneGroups(); if (!groups[n].size) { banner('Група ' + n + ' порожня'); return; } sel.units = new Set(groups[n]); sel.building = null; sel.scout = false; sel.diplo = null; sfx('select'); refreshCtx(); }
 function clearGroup(n) { groups[n].clear(); banner('Групу ' + n + ' розпущено'); }
 
 let orderSelIds = [];
@@ -1431,7 +1412,7 @@ function cycleQuality() { QUAL.mode = QUAL.mode === 'auto' ? 'eco' : QUAL.mode =
 let squadAssign = false, squadSig = '';
 function selectArmy() { const ids = armyIds(); if (!ids.length) { banner('Армії ще немає — найми воїнів («Найм»)'); return; } sel.units = new Set(ids); sel.building = null; sel.scout = false; sel.diplo = null; squadAssign = false; sfx('select'); ctxSig = ''; refreshCtx(); }
 function freeIds() { const inG = new Set(); for (const n of [1, 2, 3, 4]) for (const id of groups[n]) inG.add(id); return new Set(armyIds().filter(id => !inG.has(id))); }
-function selectFree() { const fr = freeIds(); if (!fr.size) { banner('Усі воїни вже в групах'); return; } sel.units = fr; sel.building = null; sel.scout = false; banner('🆓 Обрано ' + fr.size + ' воїнів поза групами — тапни карту'); sfx('select'); ctxSig = ''; refreshCtx(); renderSquads(true); }
+function selectFree() { const fr = freeIds(); if (!fr.size) { banner('Усі воїни вже в групах'); return; } sel.units = fr; sel.building = null; sel.scout = false; sfx('select'); ctxSig = ''; refreshCtx(); renderSquads(true); }
 function sameSet(a, b) { if (a.size !== b.size || !a.size) return false; for (const x of a) if (!b.has(x)) return false; return true; }
 function focusUnits(ids) { const us = st.units.filter(u => ids.has(u.i)); if (!us.length) return; const x = us.reduce((s, u) => s + u.x, 0) / us.length, y = us.reduce((s, u) => s + u.y, 0) / us.length; camX = innerWidth / 2 - (x * CELL + CELL / 2); camY = innerHeight / 2 - (y * CELL + CELL / 2); }
 function renderSquads(force) {

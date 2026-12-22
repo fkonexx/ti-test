@@ -36,7 +36,7 @@
       <div id="authMsg" class="authmsg"></div>
       <button id="authSubmit" class="btn primary big">Увійти</button>
       <button id="guestBtn" class="btn quiet">Грати гостем · без збереження статистики</button>
-      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.3</span></div>
+      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.4</span></div>
     </div>
   </section>
 
@@ -70,10 +70,11 @@
     <nav class="mm-nav">
       <button id="tutorialBtn"><b>🎓</b><span>Навчання</span></button>
       <button id="testBtn"><b>🧪</b><span>Пісочниця</span></button>
+      <button id="infoBtn"><b>📋</b><span>Інформація</span></button>
+      <button id="boardBtn"><b>🏆</b><span>Лідери</span></button>
       <button id="newsBtn"><b>✨</b><span>Що нового</span><em id="newsBadge" class="badge-new hidden">1</em></button>
-      <button id="loreBtn"><b>📜</b><span>Легенда</span></button>
     </nav>
-    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.3</span></div>
+    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.4</span></div>
     <input id="nameInput" type="hidden" />
   </section>
   <div id="friendsBox" class="modal hidden">
@@ -185,13 +186,12 @@
       <p class="credit">Іконки: game-icons.net (CC BY 3.0). Шрифти: Rubik, Alegreya SC (OFL).</p>
     </div>
   </div>
-  <div id="loreOverlay" class="modal hidden">
-    <div class="card modalcard lorecard">
-      <button class="pclose" id="loreClose" aria-label="Закрити">✕</button>
-      <div class="modalhead">📜 Легенда долини Злати</div>
-      <p>Коли впала Стара Корона, її печатку розбили на чотири частини. Кожну взяв один із родів-спадкоємців — <b class="c-red">Багряні</b>, <b class="c-blue">Сині</b>, <b class="c-green">Зелені</b> та <b class="c-yellow">Золоті</b>. Вони заснували гільдії в долині Злати-ріки. Гільдія — серце роду: що більше слави вона здобуває, то сильніша її печатка.</p>
-      <p>Злата тече через усю долину й приносить на береги дари з верхів’їв: колоди, руду, зерно, а часом і золото. Посеред ріки лежить Золота коса. Її стереже Древній страж, а під двома бічними мостами тролі беруть мито кров’ю.</p>
-      <p>Кожна зима в долині довша за попередню. Хто не об’єднає печатку до великої стужі, той замерзне разом зі своєю гільдією. Тому роди не можуть чекати вічно.</p>
+  <div id="infoOverlay" class="modal hidden">
+    <div class="card modalcard wide">
+      <button class="pclose" id="infoClose" aria-label="Закрити">✕</button>
+      <div class="modalhead">📋 Інформація</div>
+      <div id="infoTabs" class="tabs5"><button data-t="units">Герої</button><button data-t="builds">Споруди</button><button data-t="perks">Перки</button><button data-t="mobs">Монстри</button><button data-t="lore">Легенда</button></div>
+      <div id="infoBody" class="wbody"></div>
     </div>
   </div>
   <div id="tutOffer" class="modal hidden">
@@ -202,16 +202,11 @@
       <button id="tutNo" class="btn quiet">Пропустити — я розберуся</button>
     </div>
   </div>
-  <div id="viewOverlay" class="modal hidden">
-    <div class="card modalcard profcard">
+  <div id="viewOverlay" class="modal over hidden">
+    <div class="card modalcard wide pf">
       <button class="pclose" id="viewClose" aria-label="Закрити">✕</button>
-      <div class="profhead">
-        <div class="pavatar big" id="vAvatar">🛡</div>
-        <div><div class="pname" id="vName">Гравець</div><div class="psub" id="vUser"></div></div>
-      </div>
-      <div class="profstats" id="vStats"></div>
-      <div class="omttl">Останні матчі</div>
-      <div id="vMatches" class="matchlist"></div>
+      <div class="modalhead">Гравець</div>
+      <div id="viewBody" class="wbody"></div>
     </div>
   </div>
   <div id="roomsOverlay" class="modal hidden">
@@ -222,23 +217,10 @@
     </div>
   </div>
   <div id="profileOverlay" class="modal hidden">
-    <div class="card modalcard profcard">
+    <div class="card modalcard wide pf">
       <button class="pclose" id="profClose" aria-label="Закрити">✕</button>
-      <div class="profhead">
-        <div class="pavatar big" id="pAvatar2">🛡</div>
-        <div>
-          <div class="pname" id="pName2">Гравець</div>
-          <button id="editNameBtn" class="mini">✏ Змінити ім'я</button>
-        </div>
-      </div>
-      <div class="ptabs">
-        <button id="ptStats" class="authtab on">Статистика</button>
-        <button id="ptMatches" class="authtab">Матчі</button>
-        <button id="ptBoard" class="authtab">Лідери</button>
-      </div>
-      <div class="profstats" id="profStats"></div>
-      <div id="profMatches" class="matchlist" style="display:none"></div>
-      <div id="profBoard" class="matchlist" style="display:none"></div>
+      <div class="tabs5 t2"><button id="ptStats" class="on">Мій профіль</button><button id="ptBoard">Лідерборд</button></div>
+      <div id="profBody" class="wbody"></div>
       <button id="logoutBtn" class="btn quiet">Вийти з акаунта</button>
     </div>
   </div>
@@ -248,6 +230,8 @@
   <script src="changelog.js"></script>
   <script src="sprites.js"></script>
   <script src="render.js"></script>
+  <script src="terrain.js"></script>
+  <script src="screens.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

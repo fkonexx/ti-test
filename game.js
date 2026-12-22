@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.1 — ігрова логіка (без мережі)
+//  ЧОТИРИ ІМПЕРІЇ 9.4 — ігрова логіка (без мережі)
 //  Випадкова долина серед гір, ріка Злата й три мости, гільдія з рівнями 1–20,
 //  дерево перків, Плац/Зодчівня/Застава/Хутір, монстри, дари ріки,
 //  квести, зима. Сервер лише передає команди й стан.
@@ -27,7 +27,7 @@ const FARMSTEAD_RATE = 0.25;            // Хутір: кожного ресур
 const CAP_BASE = 150, CAP_STORAGE = 100;
 const PASSIVE_XP = 1.5;
 const ABILITY_CD = 240;
-const QUEST_TIME = 240, QUEST_GAP = 30;
+const QUEST_TIME = 240, QUEST_FIRST = 20;
 
 // ---- Дозор: за рівнем 1..5 ----
 const SCOUT_VISION = [0, 7, 8, 8, 11, 13];
@@ -310,9 +310,9 @@ function routeCached(s, u, dx, dy) {
 // ---- біоми суші: великі ділянки + рідкісні плями; золото — лише на Золотій косі ----
 function blob(g, terr, cx, cy, r, biome) { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const c = cx + dx, rw = cy + dy; if (c >= 0 && c < W && rw >= 0 && rw < H && terr[rw * W + c] === 0) g[rw * W + c] = biome; } }
 function generateBiomes(spawns, terr) {
-  const g = new Array(W * H); const seeds = [];
+  const g = new Array(W * H); const seeds = [], ph = Math.random() * 6.3;      // ph — хвилі, щоб межі біомів не були прямими
   for (let i = 0; i < 40; i++) seeds.push({ x: Math.random() * W, y: Math.random() * H, b: i % 3 });
-  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { let best = 1e9, b = 1; for (const s of seeds) { const d = (s.x - c) ** 2 + (s.y - r) ** 2; if (d < best) { best = d; b = s.b; } } g[r * W + c] = b; }
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { let best = 1e9, b = 1; const wx = c + 3.4 * Math.sin(r * 0.19 + ph) + 1.6 * Math.sin(r * 0.47 + ph * 2), wy = r + 3.4 * Math.sin(c * 0.21 + ph * 3) + 1.6 * Math.sin(c * 0.43 + ph); for (const s of seeds) { const d = (s.x - wx) ** 2 + (s.y - wy) ** 2; if (d < best) { best = d; b = s.b; } } g[r * W + c] = b; }
   // біля кожної гільдії — по клаптю кожного базового біому, щоб старт був рівним
   for (const sp of spawns) { const a = Math.random() * 6.3; [0, 1, 2].forEach(b => blob(g, terr, Math.round(sp.cx + 6 * Math.cos(a + b * 2.1)), Math.round(sp.cy + 6 * Math.sin(a + b * 2.1)), 2, b)); }
   const land = (x, y, R) => { for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (terr[(y + dy) * W + x + dx] !== 0) return false; return true; };
@@ -333,7 +333,7 @@ function newPlayer(index) {
     lvl: 1, xp: 0, perks: {}, picks: [], plac: 1, zod: 1, dozor: 1,
     ability: null, abilityCd: 0, warcryUntil: 0, bulwarkUntil: 0, militiaCd: 0, goldBuffUntil: 0,
     flagsOwned: 0, scoutRespawn: 0, marketCd: 0, found: [], posts: {}, home: null,
-    quests: { cards: [], active: null, next: 20 }, qc: { kills: 0, razed: 0, camps: 0, trolls: 0, gifts: 0, islandT: 0, flagsX: 0, found: 0, built: 0, made: 0, gathered: 0, upgrades: 0 },
+    quests: { cards: [], active: null, next: QUEST_TIME, k: -1, done: false }, qc: { kills: 0, razed: 0, camps: 0, trolls: 0, gifts: 0, islandT: 0, flagsX: 0, found: 0, built: 0, made: 0, gathered: 0, upgrades: 0 },
     notes: [], noteId: 0, giftsTaken: 0, campsCleared: 0, stats: newStats(),
   };
 }
@@ -725,6 +725,7 @@ function step(s) {
   }
   const prodWinter = phase >= 1 ? 0.7 : 1;
 
+  if (!(s.t < s.histAt)) { s.histAt = s.t + 15; (s.hist || (s.hist = [])).push(s.players.map(p => { let n = 0; for (const u of s.units) if (u.owner === p.index && !u.scout) n++; return n; })); }   // для графіка в підсумку бою
   // ---- гравці: економіка, досвід, розвідник, квести, тимчасові ----
   for (const p of s.players) {
     if (!p.alive) continue;
@@ -930,20 +931,20 @@ function pickGifts(s, u, p) {
 }
 
 // ---- квести ----
-function stepQuests(s, p) {
-  if (p.bot) return; const q = p.quests;
-  if (q.active) {
-    const a = q.active; const prog = p.qc[a.k] - a.base;
-    if (prog >= a.n) { const xp = 150 + 10 * Math.floor(s.t / 60); addXP(s, p, xp); note(p, '📜 Завдання виконано: +' + xp + ' слави', 'quest'); p.qdone = (p.qdone || 0) + 1; q.active = null; q.next = s.t + QUEST_GAP; }
-    else if (s.t >= a.until) { note(p, '⌛ Завдання провалено — нове за 30 с', 'bad'); q.active = null; q.next = s.t + QUEST_GAP; }
-    return;
-  }
-  if (!q.cards.length && s.t >= q.next) {
-    const allFound = s.players.filter(o => o.index !== p.index && o.alive).every(o => p.found.includes(o.index));
-    q.cards = ['fight', 'map', 'eco'].map(type => { let pool = QUESTS[type]; if (allFound) pool = pool.filter(x => x.id !== 'find'); if (flagCapOf(p) <= 0) pool = pool.filter(x => x.id !== 'flagx'); const t = pool[Math.floor(Math.random() * pool.length)]; return Object.assign({ type }, t); });
-    note(p, '📜 Гільдія пропонує завдання', 'quest');
-  }
+// Спільний годинник: кожні 4 хвилини гільдії всіх імперій отримують ті самі три завдання.
+// Не встиг — завдання згоріло; виконав раніше — чекаєш на наступну пропозицію.
+function questSlot(s) {
+  const k = Math.floor(s.t / QUEST_TIME); if (s.t < QUEST_FIRST || s.qk === k) return k; s.qk = k; const al = s.players.filter(p => p.alive && !p.bot);
+  const allFound = al.some(p => s.players.every(o => o.index === p.index || !o.alive || p.found.includes(o.index))), noFlag = al.some(p => flagCapOf(p) <= 0), prev = new Set((s.qcards || []).map(c => c.id));
+  s.qcards = ['fight', 'map', 'eco'].map(type => { let pool = QUESTS[type].filter(x => !(allFound && x.id === 'find') && !(noFlag && x.id === 'flagx')); const fresh = pool.filter(x => !prev.has(x.id)); if (fresh.length) pool = fresh; return Object.assign({ type }, pool[Math.floor(Math.random() * pool.length)]); });
+  return k;
 }
+function stepQuests(s, p) {
+  if (p.bot) return; const q = p.quests, k = questSlot(s); q.next = (k + 1) * QUEST_TIME;
+  if (q.active) { const a = q.active; if (p.qc[a.k] - a.base >= a.n) { const xp = questXp(s); addXP(s, p, xp); note(p, '📜 Завдання виконано: +' + xp + ' слави', 'quest'); p.qdone = (p.qdone || 0) + 1; q.active = null; q.done = true; } }
+  if (s.qk === k && q.k !== k) { const late = !!q.active; q.k = k; q.active = null; q.done = false; q.cards = s.qcards.slice(); note(p, (late ? '⌛ Не встиг. ' : '📜 ') + 'Гільдія пропонує нові завдання', 'quest'); }
+}
+function questXp(s) { return 150 + 10 * Math.floor(s.t / 60); }
 
 // ---- засвічування ворожої землі ----
 function checkDiscovery(s, o, vis) {
@@ -1075,7 +1076,7 @@ function command(s, o, cmd) {
   }
   else if (t === 'quest') {
     const q = me.quests; if (q.active) return; const c = q.cards[cmd.i | 0]; if (!c) return;
-    q.active = { id: c.id, type: c.type, text: c.text, n: c.n, k: c.k, base: me.qc[c.k], until: s.t + QUEST_TIME }; q.cards = [];
+    q.active = { id: c.id, type: c.type, text: c.text, n: c.n, k: c.k, base: me.qc[c.k], until: q.next }; q.cards = [];
   }
 }
 
@@ -1143,7 +1144,7 @@ function serialize(s, o, full, vis) {
       army: armyCount(s, o), cap2: armyCap(s, p), flags: p.flagsOwned, flagsTotal: flagCount(s, o), flagCap: flagCapOf(p), hasScout: s.units.some(u => u.owner === o && u.scout), scoutRespawn: Math.ceil(p.scoutRespawn),
       workshop: !!findB(s, o, 'workshop'), market: !!findB(s, o, 'market'), marketCd: Math.ceil(p.marketCd), rate: has(p, 'tradehouse') ? 2 : 3, mines: mineCount(s, o), hasCommander: hasCommander(s, o),
       counts: { farmstead: countType(s, o, 'farmstead'), drill: countType(s, o, 'drill'), craft: countType(s, o, 'craft'), storage: countType(s, o, 'storage'), workshop: countType(s, o, 'workshop'), market: countType(s, o, 'market'), outpost: countType(s, o, 'outpost') },
-      buildR: buildRadius(p), costs, quests: { cards: q.cards.map(c => ({ type: c.type, text: c.text })), active: q.active ? { text: q.active.text, type: q.active.type, n: q.active.n, prog: Math.min(q.active.n, Math.floor(p.qc[q.active.k] - q.active.base)), left: Math.max(0, Math.ceil(q.active.until - s.t)) } : null, next: Math.max(0, Math.ceil(q.next - s.t)), reward: 150 + 10 * Math.floor(s.t / 60) },
+      buildR: buildRadius(p), costs, quests: { cards: q.cards.map(c => ({ type: c.type, text: c.text })), active: q.active ? { text: q.active.text, type: q.active.type, n: q.active.n, prog: Math.min(q.active.n, Math.floor(p.qc[q.active.k] - q.active.base)), left: Math.max(0, Math.ceil(q.active.until - s.t)) } : null, next: Math.max(0, Math.ceil(s.t < QUEST_FIRST ? QUEST_FIRST - s.t : q.next - s.t)), done: q.done, reward: questXp(s) },
       hint: s.tutorial ? tutHint(s, p) : undefined,
       notes: p.notes, found: p.found.map(i => { const e = playerOf(s, i); return e && e.alive && e.home ? { o: i, x: e.home.x, y: e.home.y } : null; }).filter(Boolean),
       goldBuff: Math.max(0, Math.ceil(p.goldBuffUntil - s.t)), giftsTaken: p.giftsTaken, camps: p.campsCleared,
@@ -1154,11 +1155,18 @@ function serialize(s, o, full, vis) {
 function gridFor(s, o, full, vis, out) { for (let i = 0; i < W * H; i++) { const g = s.grid[i]; out[i] = full ? g : (vis[i] ? g : (g === o ? g : -2)); } return out; }
 function buildStats(s) {
   const terr = new Array(4).fill(0); for (let i = 0; i < W * H; i++) { const o = s.grid[i]; if (o >= 0) terr[o] = (terr[o] || 0) + 1; }
-  return s.players.map(p => ({ index: p.index, color: p.color, alive: p.alive, made: p.stats.made, lost: p.stats.lost, built: p.stats.built, blost: p.stats.blost, kills: p.stats.kills, razed: p.stats.razed, gathered: Math.floor(p.stats.gathered), guildLevel: p.lvl, territory: terr[p.index] || 0 }));
+  return s.players.map(p => ({ index: p.index, color: p.color, alive: p.alive, made: p.stats.made, lost: p.stats.lost, built: p.stats.built, blost: p.stats.blost, kills: p.stats.kills, razed: p.stats.razed, gathered: Math.floor(p.stats.gathered), guildLevel: p.lvl, territory: terr[p.index] || 0, quests: p.qdone || 0 }));
 }
 function chooseWinner(s) { const st = buildStats(s); st.sort((a, b) => (b.alive - a.alive) || (b.guildLevel - a.guildLevel) || (b.kills - a.kills)); return st.length ? st[0].index : -1; }
 
+// усі числа для розділу «Інформація»
+function info() {
+  const cp = (o, ks) => { const r = {}; for (const k in o) { r[k] = {}; for (const q of ks) if (o[k][q] !== undefined) r[k][q] = o[k][q]; } return r; };
+  return { unit: Object.assign(cp(UNIT, ['hp', 'dmg', 'range', 'cd', 'speed', 'cost', 'build', 'cls', 'splash', 'splashPct', 'heal', 'healRange', 'healCd', 'aura', 'auraBonus', 'workshop']), { scout: { hp: 40, speed: SCOUT_SPEED[1] } }), build: cp(BUILD, ['hp', 'dmg', 'range', 'cd', 'cost', 'max', 'zod', 'res', 'kind', 'splash', 'splashPct']), cls: CLS, mob: MOB, camp: CAMP, biome: BIOME_MULT, rate: BASE_RATE, goldRate: GOLD_RATE, farmstead: FARMSTEAD_RATE, capBase: CAP_BASE, capStorage: CAP_STORAGE, army: ARMY_PER_BARRACKS, mineMax: MINE.max, mineHeavy: MINE.heavy, abilityCd: ABILITY_CD, scout: { vision: SCOUT_VISION.slice(1), respawn: SCOUT_RESPAWN }, upg: { plac: [1, 2, 3, 4, 5, 6].map(L => upgradeCost('plac', L)), zod: [1, 2, 3, 4, 5, 6].map(L => upgradeCost('zod', L)), dozor: [1, 2, 3, 4, 5].map(L => upgradeCost('dozor', L)) } };
+}
+
 module.exports = {
+  info,
   W, H, COLORS, TICK_MS, DT, PEACE_TIME, WINTER, UNIT, BUILD, PERKS, BRANCHES, TIERS, CAMP, MOB,
   initGame, step, command, visibleCells, los, nearestLand, buildMap, distField, isBlocked, serialize, gridFor, buildStats, chooseWinner, checkDiscovery, playerOf, addXP, routeStep, sideAt,
 };

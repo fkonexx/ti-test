@@ -60,7 +60,8 @@ const pgApi = {
   },
   async addMatch(id, m) { await pool.query('INSERT INTO matches(user_id,result,duration,players,kills,color) VALUES($1,$2,$3,$4,$5,$6)', [id, m.result, m.duration, m.players, m.kills, m.color]); },
   async getMatches(id, limit) { const r = await pool.query('SELECT result,duration,players,kills,color,at FROM matches WHERE user_id=$1 ORDER BY id DESC LIMIT $2', [id, limit]); return r.rows; },
-  async leaderboard(limit) { const r = await pool.query('SELECT nickname,wins,games,kills FROM users ORDER BY wins DESC, games DESC LIMIT $1', [limit]); return r.rows; },
+  async leaderboard(limit) { const r = await pool.query('SELECT id,nickname,wins,games,kills FROM users ORDER BY wins DESC, games DESC LIMIT $1', [limit]); return r.rows; },
+  async rankOf(id) { const r = await pool.query('SELECT count(*)::int + 1 AS n FROM users u, (SELECT wins, games FROM users WHERE id=$1) m WHERE u.wins > m.wins OR (u.wins = m.wins AND u.games > m.games)', [id]); return r.rows[0] ? r.rows[0].n : null; },
 };
 
 // ================= In-memory backend =================
@@ -77,7 +78,8 @@ const memApi = {
   async addStats(id, s) { const u = mem.users.find(x => x.id === id); if (!u) return; for (const k of STAT_KEYS) { if (k === 'best_guild') u[k] = Math.max(u[k], s[k] || 0); else u[k] += (s[k] || 0); } },
   async addMatch(id, m) { mem.matches.unshift({ user_id: id, result: m.result, duration: m.duration, players: m.players, kills: m.kills, color: m.color, at: new Date() }); },
   async getMatches(id, limit) { return mem.matches.filter(m => m.user_id === id).slice(0, limit); },
-  async leaderboard(limit) { return mem.users.slice().sort((a, b) => b.wins - a.wins || b.games - a.games).slice(0, limit).map(u => ({ nickname: u.nickname, wins: u.wins, games: u.games, kills: u.kills })); },
+  async leaderboard(limit) { return mem.users.slice().sort((a, b) => b.wins - a.wins || b.games - a.games).slice(0, limit).map(u => ({ id: u.id, nickname: u.nickname, wins: u.wins, games: u.games, kills: u.kills })); },
+  async rankOf(id) { const m = mem.users.find(x => x.id === id); return m ? mem.users.filter(u => u.wins > m.wins || (u.wins === m.wins && u.games > m.games)).length + 1 : null; },
 };
 
 let api = memApi;
