@@ -103,6 +103,12 @@ npm start
 
 ---
 
+## Оновлення з 9.5 до 9.5.1 — що завантажити на GitHub
+
+Замінити: `client.js`, `style.css`, `lang.js`, `changelog.js`, `CHANGELOG.md`, `package.json`, `README.md`.
+
+---
+
 ## Оновлення з 9.4 до 9.5 — що завантажити на GitHub
 
 1. Нові файли: `tutorial.js`, `i18n.js`, `lang.js`.

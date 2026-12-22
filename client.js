@@ -2,7 +2,7 @@
 //  ЧОТИРИ ІМПЕРІЇ 9.3 — клієнт (логіка, інтерфейс, мережа)
 //  Рендер світу (біоми, туман, мінімапа) — у render.js
 // ============================================================
-const GAME_VERSION = '9.5.0';
+const GAME_VERSION = '9.5.1';
 const socket = io();
 const me = { index: -1, color: null, host: false, id: null, debug: false };
 let gameKind = 'multi', roomPublic = true, roomsTimer = null, quickPending = false, quickTimer = null;
@@ -156,7 +156,8 @@ function selChip() {
   const c = document.getElementById('selchip'); if (!c) { chipSig = ''; return; } const us = sel.units.size ? st.units.filter(u => sel.units.has(u.i)) : []; let h = '';
   if (us.length === 1) { const u = us[0], k = Math.max(0, Math.min(1, u.h / u.m)), n = u.s ? 'Розвідник' : (UNIT_INFO.find(q => q[0] === u.t) || [0, ''])[1]; h = `<b>${n}</b><i class="${k > 0.5 ? '' : k > 0.25 ? 'mid' : 'low'}"><u style="width:${Math.round(k * 100)}%"></u></i><span>${u.h}/${u.m}</span>`; }
   else if (us.length) h = `<span>Обрано: <b>${us.length}</b></span>`;
-  if (!c.firstChild || h !== chipSig) { chipSig = h; c.innerHTML = h; c.classList.toggle('hidden', !h); }
+  if (h) h += '<button class="eye" title="Показати на карті" aria-label="Показати на карті">👁</button>';
+  if (!c.firstChild || h !== chipSig) { chipSig = h; c.innerHTML = h; c.onpointerdown = e => { if (e.target.closest('.eye')) { e.preventDefault(); if (mapOverview) fitWholeMap(); focusUnits(sel.units); sfx('select'); } }; c.classList.toggle('hidden', !h); }
 }
 function ctxAction(a, i, w) {
   if (a === 'placeFlag') { socket.emit('command', { type: 'placeFlag' }); banner('🚩 Прапор ставиться на місці розвідника…'); }
@@ -575,7 +576,10 @@ function updateScoutBtn() {
 }
 function myUnits() { return st ? st.units.filter(u => u.o === me.index && !u.s) : []; }
 function selectAll() { sel.units = new Set(myUnits().map(u => u.i)); sel.building = null; sel.scout = false; refreshCtx(); }
-function selectScout() { const sc = st && st.units.find(u => u.o === me.index && u.s); if (sc) { const was = sel.scout; sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; if (was) { camX = innerWidth / 2 - (sc.x * CELL + CELL / 2); camY = innerHeight / 2 - (sc.y * CELL + CELL / 2); } flash(document.getElementById('scoutBtn')); } else banner('🔭 Розвідник повернеться до гільдії за ' + fmtTime(st.me.scoutRespawn)); refreshCtx(); }
+// повторний вибір того самого — знімає вибір
+function unpick() { sel.units.clear(); sel.scout = false; sel.building = null; squadAssign = false; sfx('select'); ctxSig = '?'; refreshCtx(); renderSquads(true); syncDock(); }
+function isPicked(set) { return !sel.scout && sameSet(sel.units, set); }
+function selectScout() { const sc = st && st.units.find(u => u.o === me.index && u.s); if (sc) { if (sel.scout) return unpick(); sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; flash(document.getElementById('scoutBtn')); } else banner('🔭 Розвідник повернеться до гільдії за ' + fmtTime(st.me.scoutRespawn)); refreshCtx(); }
 function nearestBarracks() { const bs = st ? st.buildings.filter(b => b.o === me.index && b.t === 'barracks') : []; return bs[0] || null; }
 function produce(type) {
   if (!st || !st.me) return; const M = st.me; const info = UNIT_INFO.find(x => x[0] === type); if (!info) return;
@@ -728,9 +732,9 @@ function tap(px, py) {
   if (buildMode) { const reason = buildBlockReason(col, row); if (reason) { banner('🚫 ' + reason); sfx('deny'); return; } socket.emit('command', { type: 'build', build: buildMode, cx: col, cy: row }); sfx('build'); if (buildMode !== 'wall' && buildMode !== 'landmine') { buildMode = null; buildable = null; modes(); } return; }
   if (attackMode) { sendOrder(col, row); return; }
   const uids = st.units.filter(u => u.o === me.index && !u.s && Math.round(u.x) === col && Math.round(u.y) === row).map(u => u.i);
-  if (uids.length) { sel.units = new Set(uids); sel.building = null; sel.scout = false; sfx('select'); refreshCtx(); return; }
+  if (uids.length) { if (isPicked(new Set(uids))) return unpick(); sel.units = new Set(uids); sel.building = null; sel.scout = false; sfx('select'); refreshCtx(); return; }
   const sc = st.units.find(u => u.o === me.index && u.s && Math.round(u.x) === col && Math.round(u.y) === row);
-  if (sc) { sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; sfx('select'); refreshCtx(); return; }
+  if (sc) { if (sel.scout) return unpick(); sel.units = new Set([sc.i]); sel.scout = true; sel.building = null; sfx('select'); refreshCtx(); return; }
   const b = st.buildings.find(bb => bb.t !== 'landmine' && bb.x === col && bb.y === row) || st.buildings.find(bb => bb.x === col && bb.y === row) || (!sel.units.size && st.buildings.find(bb => bb.x === col && bb.y === row + 1 && ['tower', 'outpost', 'guild', 'flag'].includes(bb.t)));
   if (b && b.con && !sel.units.size) { banner('🏗 ' + BNAME[b.t] + ': ще ' + b.con + ' с. Поки будується, її не можна атакувати чи прокачувати'); return; }
   if (b && !b.con && !(sel.units.size && b.o !== me.index)) {
@@ -825,14 +829,15 @@ function putBld(key, team, anim, dir, f, x, gy) {
   const k = CELL / (SP_BLD[key] || SP_BLD.default) / SP.metaP, w = key + '_w'; if (st.phase >= 1 && SP.meta && SP.meta.k[w]) { const h = spDraw(w, team, anim, dir, f, x, gy, k); if (h) return h; }
   return spDraw(key, team, anim, dir, f, x, gy, k);
 }
+function canUp(b, w) { const n = b.o === me.index && st.me && st.me.ups[w]; return !!n && st.me.lvl >= n.need && canAfford(n.cost); }   // вистачає і рівня гільдії, і ресурсів
 function drawBuilding(b, now, wm, gy) {
   const x = b.x * CELL + CELL / 2, y = b.y * CELL + CELL / 2, c = COL[IDX[b.o]], col = IDX[b.o], sz = BSIZE[b.t] || 1.6; const nameY = gy[b.o] != null && b.y < gy[b.o] ? y - CELL * 1.0 : y + CELL * 1.0;
   if (b.con) return drawSite(b, x, y, col, now, wm);
   const [key, anim, dir, f] = bldSprite(b, now, wm), g = y + CELL * (b.t === 'wall' ? 0.25 : 0.2); let top = putBld(key, col, anim, dir, f, x, g);
   if (!top) { const im = sprite(col, b.t); if (b.t === 'wall' && !im) drawWall(b, x, y, c, wm); else if (im) drawSpr(im, x, y, CELL * sz); else drawBuildingShape(b, x, y, c); top = CELL * sz * 0.62; }
   if (b.t === 'guild' && b.gl != null) labelQueue.push({ x: x, y: y + CELL * 0.86, ic: b.pr ? '🛡' : null, text: '★' + b.gl, color: '#ffe39a', size: 0.42 });
-  if (b.t === 'outpost') labelQueue.push({ x: x, y: nameY, text: 'Застава', color: c, size: 0.34 });
-  if ((b.t === 'drill' || b.t === 'craft') && b.o === me.index && st.me) labelQueue.push({ x: x, y: nameY, text: (b.t === 'drill' ? 'Плац ' + st.me.plac : 'Зодчівня ' + st.me.zod), color: '#ffe39a', size: 0.32 });
+  if (b.t === 'outpost') labelQueue.push({ x: x, y: nameY, text: 'Застава', color: c, size: 0.34, up: canUp(b, 'dozor') });
+  if ((b.t === 'drill' || b.t === 'craft') && b.o === me.index && st.me) labelQueue.push({ x: x, y: nameY, text: (b.t === 'drill' ? 'Плац ' + st.me.plac : 'Зодчівня ' + st.me.zod), color: '#ffe39a', size: 0.32, up: canUp(b, b.t === 'drill' ? 'plac' : 'zod') });
   if (b.t === 'barracks' && b.q) { hpQueue.push([x, y + CELL * 0.62, CELL * 0.8, b.prog || 0, '#f5c542', 1]); if (b.q > 1) labelQueue.push({ x: x + CELL * 0.5, y: y + CELL * 0.5, text: '×' + b.q, color: '#fff', size: 0.34 }); }
   hpQueue.push([x, g - Math.min(top, CELL * 2.1) - CELL * 0.08, b.h, b.m, CELL * 0.85]);
 }
@@ -877,12 +882,15 @@ function wallConn() { const m = new Map(); for (const b of st.buildings) if (b.t
 function offscreen(x, y) { return x < -CELL * 3 || x > innerWidth + CELL * 3 || y < -CELL * 3 || y > innerHeight + CELL * 3; }
 let labelQueue = [];
 function drawLabels() {   // підписи рівнів завжди зверху — жодна будівля не перекриває
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'center'; const bob = Math.sin(performance.now() / 260);
   for (const L of labelQueue) {
     if (offscreen(L.x + camX, L.y + camY)) continue; if (LANG !== 'uk') L.text = tr(L.text);
     ctx.font = 'bold ' + Math.round(CELL * L.size) + 'px Rubik, system-ui';
     ctx.lineWidth = 3; ctx.strokeStyle = '#0d1017'; ctx.strokeText(L.text, L.x, L.y);
     ctx.fillStyle = L.color; ctx.fillText(L.text, L.x, L.y);
+    if (L.up) {   // зелена стрілка перед назвою: можна прокачати
+      const z = Math.max(5, CELL * 0.17), ax = L.x - ctx.measureText(L.text).width / 2 - z * 1.45, ay = L.y - CELL * L.size * 0.34 + bob * z * 0.18; ctx.beginPath(); ctx.moveTo(ax, ay - z); ctx.lineTo(ax + z, ay + z * 0.1); ctx.lineTo(ax + z * 0.42, ay + z * 0.1); ctx.lineTo(ax + z * 0.42, ay + z); ctx.lineTo(ax - z * 0.42, ay + z); ctx.lineTo(ax - z * 0.42, ay + z * 0.1); ctx.lineTo(ax - z, ay + z * 0.1); ctx.closePath(); ctx.lineJoin = 'round'; ctx.stroke(); ctx.fillStyle = '#6cf08f'; ctx.fill();
+    }
     if (L.ic) icon(ctx, L.ic, L.x - CELL * L.size * 1.25, L.y - CELL * L.size * 0.34, CELL * L.size, L.color);
   }
   ctx.textAlign = 'left';
@@ -1236,7 +1244,7 @@ function updateAbilityBtn() {
 function pruneGroups() { if (!st) return; const alive = new Set(st.units.map(u => u.i)); for (const n of [1, 2, 3, 4]) for (const id of [...groups[n]]) if (!alive.has(id)) groups[n].delete(id); }
 function armyIds() { return myUnits().filter(u => !u.nc).map(u => u.i); }   // вся армія (без дипломатів/розвідки)
 function assignGroup(n) { if (!sel.units.size) { banner('Спершу виділи воїнів'); return; } for (const id of sel.units) { for (const g of [1, 2, 3, 4]) groups[g].delete(id); groups[n].add(id); } banner('Група ' + n + ': ' + groups[n].size + ' юнітів'); sfx('select'); }
-function selectGroupUnits(n) { pruneGroups(); if (!groups[n].size) { banner('Група ' + n + ' порожня'); return; } sel.units = new Set(groups[n]); sel.building = null; sel.scout = false; sel.diplo = null; sfx('select'); refreshCtx(); }
+function selectGroupUnits(n) { pruneGroups(); if (!groups[n].size) { banner('Група ' + n + ' порожня'); return; } if (isPicked(groups[n])) return unpick(); sel.units = new Set(groups[n]); sel.building = null; sel.scout = false; sel.diplo = null; sfx('select'); refreshCtx(); }
 function clearGroup(n) { groups[n].clear(); banner('Групу ' + n + ' розпущено'); }
 
 let orderSelIds = [];
@@ -1367,9 +1375,9 @@ function cycleQuality() { QUAL.mode = QUAL.mode === 'auto' ? 'eco' : QUAL.mode =
 // Внизу завжди є «Усі» і групи 1–4. Тап — обрати. Повторний тап — камера до загону.
 // Порожня група + обрані воїни → тап записує їх у групу.
 let squadAssign = false, squadSig = '';
-function selectArmy() { const ids = armyIds(); if (!ids.length) { banner('Армії ще немає — найми воїнів («Найм»)'); return; } sel.units = new Set(ids); sel.building = null; sel.scout = false; sel.diplo = null; squadAssign = false; sfx('select'); ctxSig = ''; refreshCtx(); }
+function selectArmy() { const ids = armyIds(); if (!ids.length) { banner('Армії ще немає — найми воїнів («Найм»)'); return; } if (isPicked(new Set(ids))) return unpick(); sel.units = new Set(ids); sel.building = null; sel.scout = false; sel.diplo = null; squadAssign = false; sfx('select'); ctxSig = ''; refreshCtx(); }
 function freeIds() { const inG = new Set(); for (const n of [1, 2, 3, 4]) for (const id of groups[n]) inG.add(id); return new Set(armyIds().filter(id => !inG.has(id))); }
-function selectFree() { const fr = freeIds(); if (!fr.size) { banner('Усі воїни вже в групах'); return; } sel.units = fr; sel.building = null; sel.scout = false; sfx('select'); ctxSig = ''; refreshCtx(); renderSquads(true); }
+function selectFree() { const fr = freeIds(); if (!fr.size) { banner('Усі воїни вже в групах'); return; } if (isPicked(fr)) return unpick(); sel.units = fr; sel.building = null; sel.scout = false; sfx('select'); ctxSig = ''; refreshCtx(); renderSquads(true); }
 function sameSet(a, b) { if (a.size !== b.size || !a.size) return false; for (const x of a) if (!b.has(x)) return false; return true; }
 function focusUnits(ids) { const us = st.units.filter(u => ids.has(u.i)); if (!us.length) return; const x = us.reduce((s, u) => s + u.x, 0) / us.length, y = us.reduce((s, u) => s + u.y, 0) / us.length; camX = innerWidth / 2 - (x * CELL + CELL / 2); camY = innerHeight / 2 - (y * CELL + CELL / 2); }
 function renderSquads(force) {
@@ -1394,11 +1402,11 @@ function renderSquads(force) {
   bar.innerHTML = h;
   bar.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => {
     const k = b.dataset.sq;
-    if (k === 'all') { if (hasSel && sameSet(sel.units, all)) focusUnits(all); else selectArmy(); return; }
-    if (k === 'free') { const fr = freeIds(); if (hasSel && sameSet(sel.units, fr)) focusUnits(fr); else selectFree(); return; }
+    if (k === 'all') { selectArmy(); return; }
+    if (k === 'free') { selectFree(); return; }
     const n = +k, g = groups[n];
     if (squadAssign || (!g.size && hasSel)) { assignGroup(n); squadAssign = false; ctxSig = ''; refreshCtx(); renderSquads(true); return; }
     if (!g.size) { banner('Група ' + n + ' порожня: обери воїнів і тапни тут, щоб записати'); return; }
-    if (hasSel && sameSet(sel.units, g)) focusUnits(g); else { selectGroupUnits(n); ctxSig = ''; refreshCtx(); }
+    selectGroupUnits(n);
   });
 }

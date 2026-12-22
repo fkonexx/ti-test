@@ -792,4 +792,5 @@ iPhone: «Поділитися» → «На початковий екран», �
 Лідерборд|Leaderboard|Rangliste
 Вийти з акаунта|Log out|Abmelden
 Мова|Language|Sprache
+Показати на карті|Show on map|Auf der Karte zeigen
 `;
