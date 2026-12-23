@@ -39,7 +39,7 @@ const RV = {
 };
 function initWorldRender() {
   RV.map = { W, H, biomes, terr, base: buildTerrainBase(biomes, W, H, terr) };
-  for (const v of RV.chunks.values()) v.width = 0; RV.chunks.clear(); RV.usedPx = 0;
+  for (const v of RV.chunks.values()) freeLater(v); RV.chunks.clear(); RV.usedPx = 0;
   RV.gen = (RV.gen || 0) + 1; WAIT.clear(); RV.over = null; RV.overN = 0; RV.snow = 0; RV.clr = new Set(); if (!TR.ok) TR.cbs.push(repaintWorld);
   RV.terrCv = document.createElement('canvas'); RV.terrCv.width = W; RV.terrCv.height = H; RV.terrCtx = RV.terrCv.getContext('2d'); RV.terrImg = RV.terrCtx.createImageData(W, H);
   RV.fogCv = document.createElement('canvas'); RV.fogCv.width = W; RV.fogCv.height = H; RV.fogCtx = RV.fogCv.getContext('2d'); RV.fogImg = RV.fogCtx.createImageData(W, H);
@@ -49,7 +49,7 @@ function initWorldRender() {
 }
 // земля змінилась (зима, довантажились текстури) — перемальовуємо плитки по кілька за кадр
 function repaintWorld() {
-  if (!RV.map) return; for (const v of RV.chunks.values()) v.width = 0; RV.chunks.clear(); RV.usedPx = 0; RV.overN = 0; RV.miniDirty = true; RV.gen = (RV.gen || 0) + 1; WAIT.clear();
+  if (!RV.map) return; for (const v of RV.chunks.values()) freeLater(v); RV.chunks.clear(); RV.usedPx = 0; RV.overN = 0; RV.miniDirty = true; RV.gen = (RV.gen || 0) + 1; WAIT.clear();
   if (!BG.ready.size) BG.need = true; for (const k of BG.ready) BG.dirty.add(k);
 }
 // де стоїть споруда — там немає дерев і каміння
@@ -103,10 +103,11 @@ function updateWorldLayers() {
 //    після відпускання — масштаб «доїжджає» до найближчого рівня і полотно будується заново.
 // ============================================================
 const ZOOM_LEVELS = [12, 16, 20, 26, 32, 40, 52];
-const BG = { cv: null, g: null, cv2: null, cell: 0, dpr: 0, bc0: 0, br0: 0, bw: 0, bh: 0, ready: new Set(), dirty: new Set(), fog: new Set(), need: true };   // fog — плитка змінила туман чи кордони: оновити, навіть якщо земля ще рахується
+const BG = { cv: null, g: null, cell: 0, dpr: 0, bc0: 0, br0: 0, bw: 0, bh: 0, ready: new Set(), dirty: new Set(), fog: new Set(), need: true };   // fog — плитка змінила туман чи кордони: оновити, навіть якщо земля ще рахується
 function invalidateBG() { BG.need = true; }
 function isZoomLevel(c) { return ZOOM_LEVELS.includes(c); }
 function visRange() { return { c0: Math.max(0, Math.floor(-camX / CELL)), c1: Math.min(W, Math.ceil((innerWidth - camX) / CELL)), r0: Math.max(0, Math.floor(-camY / CELL)), r1: Math.min(H, Math.ceil((innerHeight - camY) / CELL)) }; }
+function freeLater(cv) { setTimeout(() => { cv.width = cv.height = 0; }, 400); }   // не чіпаємо полотно, доки з нього ще може домальовуватись кадр
 function getChunk(ppc, cx, cy, px) {
   const key = ppc + ':' + cx + ':' + cy; let cv = RV.chunks.get(key);
   if (cv) { RV.chunks.delete(key); RV.chunks.set(key, cv); return cv; }
@@ -114,7 +115,7 @@ function getChunk(ppc, cx, cy, px) {
   cv = document.createElement('canvas'); cv.width = (c1 - c0) * ppc; cv.height = (r1 - r0) * ppc;
   paintTerrain(cv.getContext('2d'), RV.map, c0, r0, c1, r1, ppc, RV.snow, px);
   RV.chunks.set(key, cv); RV.usedPx += cv.width * cv.height;
-  while (RV.usedPx > RV.budgetPx && RV.chunks.size > 1) { const k0 = RV.chunks.keys().next().value; const v0 = RV.chunks.get(k0); RV.usedPx -= v0.width * v0.height; v0.width = 0; RV.chunks.delete(k0); }
+  while (RV.usedPx > RV.budgetPx && RV.chunks.size > 1) { const k0 = RV.chunks.keys().next().value; const v0 = RV.chunks.get(k0); RV.usedPx -= v0.width * v0.height; RV.chunks.delete(k0); freeLater(v0); }
   return cv;
 }
 // просимо потік порахувати землю плитки; готова сама стає «брудною» і домальовується
@@ -170,30 +171,23 @@ function paintTile(cx, cy, quick) {   // quick — одразу грубий в�
 // діапазон плиток для полотна: видима частина + запас (вирівняно по плитках, обмежено картою і розміром полотна)
 function bgRange() {
   const vr = visRange(); const ppc = CELL * DPR;
-  let mc = Math.ceil(Math.max(innerWidth, innerHeight) * 0.3 / CELL);
+  let mc = Math.max(CH + 1, Math.ceil(Math.max(innerWidth, innerHeight) * 0.3 / CELL));   // запас не менший за плитку, інакше полотно переносилось би щокадру
   const fits = (m) => { const w = Math.min(W, vr.c1 + m) - Math.max(0, vr.c0 - m), h = Math.min(H, vr.r1 + m) - Math.max(0, vr.r0 - m); return (w + CH) * ppc * (h + CH) * ppc < 12e6; };
-  while (mc > 0 && !fits(mc)) mc -= 2;
+  while (mc > CH + 1 && !fits(mc)) mc -= 2;
   const c0 = Math.max(0, Math.floor((vr.c0 - mc) / CH) * CH), r0 = Math.max(0, Math.floor((vr.r0 - mc) / CH) * CH);
   const c1 = Math.min(Math.ceil(W / CH) * CH, Math.ceil((vr.c1 + mc) / CH) * CH), r1 = Math.min(Math.ceil(H / CH) * CH, Math.ceil((vr.r1 + mc) / CH) * CH);
   return { c0, r0, w: Math.max(CH, c1 - c0), h: Math.max(CH, r1 - r0) };
 }
 function visibleTiles() { const vr = visRange(); const out = []; for (let cy = Math.floor(vr.r0 / CH); cy <= Math.floor((vr.r1 - 1) / CH); cy++) for (let cx = Math.floor(vr.c0 / CH); cx <= Math.floor((vr.c1 - 1) / CH); cx++) out.push(cx + ',' + cy); return out; }
 // перебудувати / зсунути полотно під поточну камеру
-function placeBG(full) {
-  const R = bgRange(), ppc = CELL * DPR, pw = R.w * ppc, ph = R.h * ppc;
-  if (!BG.cv) { BG.cv = document.createElement('canvas'); BG.g = BG.cv.getContext('2d', { alpha: false }); BG.cv2 = document.createElement('canvas'); }
-  const keepOld = !full && BG.cell === CELL && BG.dpr === DPR;
-  const tgt = keepOld ? BG.cv2 : BG.cv;
-  if (tgt.width !== pw || tgt.height !== ph) { tgt.width = pw; tgt.height = ph; }
-  const g = tgt.getContext('2d', { alpha: false }); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = OUTSIDE; g.fillRect(0, 0, pw, ph);
-  const oldReady = BG.ready; const newReady = new Set();
-  if (keepOld) {
-    g.drawImage(BG.cv, (BG.bc0 - R.c0) * ppc, (BG.br0 - R.r0) * ppc);   // переносимо вже намальоване
-    for (const k of oldReady) { const [cx, cy] = k.split(',').map(Number); if (cx * CH >= R.c0 && cy * CH >= R.r0 && cx * CH < R.c0 + R.w && cy * CH < R.r0 + R.h) newReady.add(k); }
-    const t = BG.cv; BG.cv = BG.cv2; BG.cv2 = t; BG.g = g;
-  }
-  BG.ready = newReady; BG.bc0 = R.c0; BG.br0 = R.r0; BG.bw = R.w; BG.bh = R.h; BG.cell = CELL; BG.dpr = DPR; BG.need = false;
-  if (!keepOld) BG.dirty.clear();
+// Полотно одне: без копіювання канваса в канвас. На iPhone таке копіювання перемішувало плитки.
+function placeBG() {
+  const R = bgRange(), ppc = CELL * DPR, pw = Math.round(R.w * ppc), ph = Math.round(R.h * ppc);
+  if (!BG.cv) { BG.cv = document.createElement('canvas'); BG.g = BG.cv.getContext('2d', { alpha: false }); }
+  if (BG.cv.width !== pw || BG.cv.height !== ph) { BG.cv.width = pw; BG.cv.height = ph; }
+  const g = BG.g; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = OUTSIDE; g.fillRect(0, 0, pw, ph);
+  BG.ready = new Set(); BG.fog.clear(); BG.bc0 = R.c0; BG.br0 = R.r0; BG.bw = R.w; BG.bh = R.h; BG.cell = CELL; BG.dpr = DPR; BG.need = false;
+  BG.dirty.clear();
   for (let cy = R.r0 / CH; cy < (R.r0 + R.h) / CH; cy++) for (let cx = R.c0 / CH; cx < (R.c0 + R.w) / CH; cx++) { const k = cx + ',' + cy; if (!BG.ready.has(k)) BG.dirty.add(k); }
   const tq = performance.now(); for (const k of visibleTiles()) if (BG.dirty.has(k)) { const [cx, cy] = k.split(',').map(Number); paintTile(cx, cy, !!TW.w || performance.now() - tq > 24); }   // видиме — одразу
 }
@@ -210,8 +204,8 @@ function drawWorldBG(now, pinching) {
   updateWorldLayers();
   const levelOK = isZoomLevel(CELL) && !mapOverview;
   if (levelOK && !pinching) {
-    if (!BG.cv || BG.need || BG.cell !== CELL || BG.dpr !== DPR) placeBG(true);
-    else if (!bgCovers()) placeBG(false);
+    if (!BG.cv || BG.need || BG.cell !== CELL || BG.dpr !== DPR) placeBG();
+    else if (!bgCovers()) { const q = bgRange(); if (q.c0 !== BG.bc0 || q.r0 !== BG.br0 || q.w !== BG.bw || q.h !== BG.bh) placeBG(); }
     // домальовуємо змінені/нові плитки: спершу видимі, потім запас (кілька за кадр)
     if (BG.dirty.size) {
       const end = performance.now() + 7, vis = visibleTiles(), go = (k) => { const [cx, cy] = k.split(',').map(Number), ppc = BG.cell * BG.dpr; if (cx < 0 || cy < 0 || cx * CH >= W || cy * CH >= H) { BG.dirty.delete(k); BG.fog.delete(k); return false; } if (TW.w && TR.ok && !RV.chunks.has(ppc + ':' + cx + ':' + cy) && tileKnown(cx, cy)) { askChunk(ppc, cx, cy); if (!BG.ready.has(k) || BG.fog.has(k)) { BG.fog.delete(k); paintTile(cx, cy, true); } return performance.now() > end; } BG.dirty.delete(k); BG.fog.delete(k); paintTile(cx, cy); return performance.now() > end; }; let stop = false;

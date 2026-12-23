@@ -103,6 +103,12 @@ npm start
 
 ---
 
+## Оновлення з 9.5.1 до 9.5.2 — що завантажити на GitHub
+
+Замінити: `render.js`, `terrain.js`, `client.js`, `changelog.js`, `CHANGELOG.md`, `package.json`, `README.md`.
+
+---
+
 ## Оновлення з 9.5 до 9.5.1 — що завантажити на GitHub
 
 Замінити: `client.js`, `style.css`, `lang.js`, `changelog.js`, `CHANGELOG.md`, `package.json`, `README.md`.

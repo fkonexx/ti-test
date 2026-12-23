@@ -127,8 +127,10 @@ function groundPixels(map, T, c0, r0, c1, r1, p, snow) {
 // на великому зумі рахуємо вдвічі грубіше й розтягуємо; запас у клітинку — щоб на стиках плиток не було швів
 function groundSpec(c0, r0, c1, r1, p) { return p > 48 ? { c0: c0 - 1, r0: r0 - 1, c1: c1 + 1, r1: r1 + 1, p: p / 2 } : { c0, r0, c1, r1, p }; }
 function blitGround(g, q, px, c0, r0, pf) {
-  const w = Math.round((q.c1 - q.c0) * q.p), h = Math.round((q.r1 - q.r0) * q.p), cv = blitGround._c || (blitGround._c = document.createElement('canvas')); if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
-  cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0); g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, w, h, (q.c0 - c0) * pf, (q.r0 - r0) * pf, w * pf / q.p, h * pf / q.p);
+  const w = Math.round((q.c1 - q.c0) * q.p), h = Math.round((q.r1 - q.r0) * q.p), im = new ImageData(new Uint8ClampedArray(px.buffer), w, h), m = g.getTransform();
+  if (q.p === pf && Number.isInteger(m.e) && Number.isInteger(m.f)) return g.putImageData(im, m.e, m.f);      // прямо в плитку, без проміжного полотна
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d', { willReadFrequently: true }).putImageData(im, 0, 0);   // щоразу нове: спільне на iPhone підмінялось раніше, ніж домалювалось
+  g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, w, h, (q.c0 - c0) * pf, (q.r0 - r0) * pf, w * pf / q.p, h * pf / q.p); setTimeout(() => { cv.width = cv.height = 0; }, 400);
 }
 
 // ---------- окремий потік для важкої частини: гра не смикається, поки малюється карта ----------

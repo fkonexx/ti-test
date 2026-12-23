@@ -2,6 +2,12 @@
 // Нова версія — додай об'єкт НА ПОЧАТОК масиву і зміни GAME_VERSION у client.js.
 window.CHANGELOG = [
   {
+    v: '9.5.2', date: '23.12.2026', title: 'Карта на iPhone',
+    sections: [{ h: "🔧 Виправлено", items: ["Виправлено карту на iPhone: у вертикальному режимі шматки біомів могли перемішуватись.", "При наближенні карта малюється економніше: телефон менше навантажений."] }],
+    en: { title: 'Map on iPhone', sections: [{ h: "🔧 Fixed", items: ["Fixed the map on iPhone: in portrait mode pieces of terrain could get mixed up.", "The map is drawn more efficiently when zoomed in, so the phone works less."] }] },
+    de: { title: 'Karte auf dem iPhone', sections: [{ h: "🔧 Behoben", items: ["Karte auf dem iPhone korrigiert: Im Hochformat konnten Geländestücke durcheinandergeraten.", "Beim Heranzoomen wird die Karte sparsamer gezeichnet, das entlastet das Handy."] }] },
+  },
+  {
     v: '9.5.1', date: '22.12.2026', title: 'Зручніший вибір',
     sections: [{ h: "🎯 Керування", items: ["Повторний клік по розвіднику, «Усі», групі чи герою знімає вибір.", "Біля ХП з’явилось око: переносить камеру до обраних.", "Зелена стрілка біля Плацу, Зодчівні й Застави: вистачає рівня і ресурсів на прокачку."] }],
     en: { title: 'Easier selection', sections: [{ h: "🎯 Controls", items: ["Click the scout, “All”, a group or a unit again to deselect it.", "A new eye button next to the HP moves the camera to the selection.", "A green arrow next to the Drill Yard, Masons’ Lodge and Bastion means you can afford an upgrade."] }] },
