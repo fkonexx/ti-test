@@ -104,6 +104,23 @@ npm start
 
 ---
 
+## Оновлення з 10.1.1 до 10.2 — що завантажити на GitHub
+
+1. Замінити: `server.js`, `game.js`, `bots.js`, `db.js`, `client.js`, `modes.js`, `screens.js`, `index.html`, `style.css`, `lang.js`, `changelog.js`, `CHANGELOG.md`, `package.json`, `README.md`.
+2. Папка `assets/`: додати `potion_life.webp`, `potion_fury.webp`, `potion_stone.webp`, `potion_wind.webp`.
+
+База оновиться сама: у таблиці `matches` з’являться стовпці `mode` і `mod`. `/status.json` тепер показує навантаження кожного бою (`tickMs`: до 70 — добре).
+
+---
+
+## Оновлення з 10.1 до 10.1.1 — що завантажити на GitHub
+
+Замінити: `server.js`, `db.js`, `client.js`, `index.html`, `style.css`, `lang.js`, `changelog.js`, `CHANGELOG.md`, `package.json`, `README.md`.
+База оновиться сама: з’явиться таблиця `live_games` зі знімками боїв, що тривають. Знімки працюють лише з `DATABASE_URL`.
+Стан сервера видно за адресою `/status.json`: коли запустився, скільки пам’яті займає, остання помилка.
+
+---
+
 ## Оновлення з 10.0 до 10.1 — що завантажити на GitHub
 
 1. **Новий файл `bots.js`** — без нього сервер не запуститься.

@@ -3,7 +3,8 @@
 const crypto = require('crypto');
 
 const HAS_PG = !!process.env.DATABASE_URL;
-const SECRET = process.env.AUTH_SECRET || crypto.randomBytes(16).toString('hex');
+// без AUTH_SECRET ключ беремо з адреси бази: він не міняється після перезапуску, і гравців не викидає на екран входу
+const SECRET = process.env.AUTH_SECRET || (HAS_PG ? crypto.createHash('sha256').update('fe:' + process.env.DATABASE_URL).digest('hex') : crypto.randomBytes(16).toString('hex'));
 
 // ---- токени (HMAC, stateless) ----
 function signToken(userId) {
@@ -25,7 +26,9 @@ const STAT_KEYS = ['games', 'wins', 'losses', 'draws', 'kills', 'made', 'built',
 let pool = null;
 async function pgInit() {
   const { Pool } = require('pg');
-  pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 5 });
+  if (pool) pool.end().catch(() => {});
+  pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10000 });
+  pool.on('error', e => console.error('БД: зʼєднання обірвалось:', e.message));   // без цього обрив простоюючого зʼєднання валив увесь сервер
   await pool.query(`CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
@@ -43,8 +46,14 @@ async function pgInit() {
     result TEXT, duration INT, players INT, kills INT, color TEXT,
     at TIMESTAMPTZ DEFAULT now()
   )`);
+  await pool.query('ALTER TABLE matches ADD COLUMN IF NOT EXISTS mode TEXT, ADD COLUMN IF NOT EXISTS mod TEXT');   // 10.2: режим бою в історії
+  await pool.query('CREATE TABLE IF NOT EXISTS live_games (code TEXT PRIMARY KEY, data BYTEA NOT NULL, at TIMESTAMPTZ DEFAULT now())');   // 10.1.1: бої, що тривають
+  await pool.query("DELETE FROM live_games WHERE at < now() - interval '1 hour'");
 }
 const pgApi = {
+  async saveGame(code, data) { await pool.query('INSERT INTO live_games(code,data,at) VALUES($1,$2,now()) ON CONFLICT (code) DO UPDATE SET data=$2, at=now()', [code, data]); },
+  async loadGame(code) { const r = await pool.query("SELECT data FROM live_games WHERE code=$1 AND at > now() - interval '15 minutes'", [code]); return r.rows[0] ? r.rows[0].data : null; },
+  async dropGame(code) { await pool.query('DELETE FROM live_games WHERE code=$1', [code]); },
   async createUser(username, hash, nickname) {
     try {
       const r = await pool.query('INSERT INTO users(username,password_hash,nickname) VALUES($1,$2,$3) RETURNING *', [username, hash, nickname]);
@@ -59,8 +68,8 @@ const pgApi = {
       made=made+$5, built=built+$6, razed=razed+$7, gathered=gathered+$8, best_guild=GREATEST(best_guild,$9), draws=draws+$11 WHERE id=$10`,
       [s.games || 0, s.wins || 0, s.losses || 0, s.kills || 0, s.made || 0, s.built || 0, s.razed || 0, s.gathered || 0, s.best_guild || 0, id, s.draws || 0]);
   },
-  async addMatch(id, m) { await pool.query('INSERT INTO matches(user_id,result,duration,players,kills,color) VALUES($1,$2,$3,$4,$5,$6)', [id, m.result, m.duration, m.players, m.kills, m.color]); },
-  async getMatches(id, limit) { const r = await pool.query('SELECT result,duration,players,kills,color,at FROM matches WHERE user_id=$1 ORDER BY id DESC LIMIT $2', [id, limit]); return r.rows; },
+  async addMatch(id, m) { await pool.query('INSERT INTO matches(user_id,result,duration,players,kills,color,mode,mod) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [id, m.result, m.duration, m.players, m.kills, m.color, m.mode || null, m.mod || null]); },
+  async getMatches(id, limit) { const r = await pool.query('SELECT result,duration,players,kills,color,mode,mod,at FROM matches WHERE user_id=$1 ORDER BY id DESC LIMIT $2', [id, limit]); return r.rows; },
   async leaderboard(limit) { const r = await pool.query('SELECT id,nickname,wins,games,kills FROM users ORDER BY wins DESC, games DESC LIMIT $1', [limit]); return r.rows; },
   async rankOf(id) { const r = await pool.query('SELECT count(*)::int + 1 AS n FROM users u, (SELECT wins, games FROM users WHERE id=$1) m WHERE u.wins > m.wins OR (u.wins = m.wins AND u.games > m.games)', [id]); return r.rows[0] ? r.rows[0].n : null; },
 };
@@ -68,6 +77,7 @@ const pgApi = {
 // ================= In-memory backend =================
 const mem = { users: [], matches: [], seq: 1 };
 const memApi = {
+  async saveGame() {}, async loadGame() { return null; }, async dropGame() {},
   async createUser(username, hash, nickname) {
     if (mem.users.some(u => u.username.toLowerCase() === username.toLowerCase())) { const e = new Error('DUP'); e.dup = true; throw e; }
     const u = { id: mem.seq++, username, password_hash: hash, nickname, games: 0, wins: 0, losses: 0, draws: 0, kills: 0, made: 0, built: 0, razed: 0, gathered: 0, best_guild: 0, created_at: new Date() };
@@ -77,7 +87,7 @@ const memApi = {
   async getById(id) { return mem.users.find(x => x.id === id) || null; },
   async setNickname(id, nick) { const u = mem.users.find(x => x.id === id); if (u) u.nickname = nick; },
   async addStats(id, s) { const u = mem.users.find(x => x.id === id); if (!u) return; for (const k of STAT_KEYS) { if (k === 'best_guild') u[k] = Math.max(u[k], s[k] || 0); else u[k] += (s[k] || 0); } },
-  async addMatch(id, m) { mem.matches.unshift({ user_id: id, result: m.result, duration: m.duration, players: m.players, kills: m.kills, color: m.color, at: new Date() }); },
+  async addMatch(id, m) { mem.matches.unshift({ user_id: id, result: m.result, duration: m.duration, players: m.players, kills: m.kills, color: m.color, mode: m.mode, mod: m.mod, at: new Date() }); },
   async getMatches(id, limit) { return mem.matches.filter(m => m.user_id === id).slice(0, limit); },
   async leaderboard(limit) { return mem.users.slice().sort((a, b) => b.wins - a.wins || b.games - a.games).slice(0, limit).map(u => ({ id: u.id, nickname: u.nickname, wins: u.wins, games: u.games, kills: u.kills })); },
   async rankOf(id) { const m = mem.users.find(x => x.id === id); return m ? mem.users.filter(u => u.wins > m.wins || (u.wins === m.wins && u.games > m.games)).length + 1 : null; },
@@ -85,7 +95,8 @@ const memApi = {
 
 let api = memApi;
 async function init() {
-  if (HAS_PG) { try { await pgInit(); api = pgApi; console.log('БД: PostgreSQL (Neon) підключено'); return; } catch (e) { console.error('БД: помилка PostgreSQL, працюю в памʼяті:', e.message); } }
+  // Neon після сну прокидається не одразу, тому пробуємо кілька разів
+  if (HAS_PG) for (let k = 1; k <= 6; k++) { try { await pgInit(); api = pgApi; console.log('БД: PostgreSQL (Neon) підключено'); return; } catch (e) { console.error(`БД: спроба ${k} не вдалась:`, e.message); if (k < 6) await new Promise(r => setTimeout(r, 1500)); } }
   console.log('БД: памʼять (без DATABASE_URL — дані не зберігаються між перезапусками)');
 }
 

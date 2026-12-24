@@ -26,7 +26,7 @@ const RES3 = { win: 'w', loss: 'l', draw: 'd' };
 function matchesHTML(ms) {
   if (!ms || !ms.length) return '<div class="roomsempty">Ще немає зіграних боїв.</div>';
   const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); };
-  return `<div class="form">${ms.slice(0, 10).map(m => `<i class="${RES3[m.result] || 'l'}">${{ win: 'П', draw: 'Н' }[m.result] || 'Х'}</i>`).join('')}</div><div class="mlist">` + ms.map(m => { return `<div class="mrow ${RES3[m.result] || 'l'}">${aimg((m.color || 'red') + '_guild')}<div><b>${{ win: 'Перемога', draw: 'Нічия' }[m.result] || 'Поразка'}</b><small>${day(m.at)}${day(m.at) ? ' · ' : ''}${m.players || 2} ${plural(m.players || 2, 'гравець', 'гравці', 'гравців')}</small></div><span>⚔ ${nf(m.kills)}</span><span>⏱ ${fmtTime(m.duration)}</span></div>`; }).join('') + '</div>';
+  return `<div class="form">${ms.slice(0, 10).map(m => `<i class="${RES3[m.result] || 'l'}">${{ win: 'П', draw: 'Н' }[m.result] || 'Х'}</i>`).join('')}</div><div class="mlist">` + ms.map(m => { return `<div class="mrow ${RES3[m.result] || 'l'}">${aimg((m.color || 'red') + '_guild')}<div><b>${{ win: 'Перемога', draw: 'Нічия' }[m.result] || 'Поразка'}</b><small>${m.mode ? `<em class="mm">${modeName(m.mode, m.mod)}</em> · ` : ''}${day(m.at)}${day(m.at) ? ' · ' : ''}${m.players || 2} ${plural(m.players || 2, 'гравець', 'гравці', 'гравців')}</small></div><span>⚔ ${nf(m.kills)}</span><span>⏱ ${fmtTime(m.duration)}</span></div>`; }).join('') + '</div>';
 }
 function openProfile(tab) {
   if (!profile) return; const ov = $g('profileOverlay'); ov.classList.remove('hidden'); profileTab(tab === 'board' ? 'board' : 'me');
@@ -97,6 +97,7 @@ function infoRender(t) {
       ['📦', 'Ресурси', 'Споруди добувають самі. Біом під спорудою змінює видобуток. Ліміт збільшує Склад.'],
       ['🏠', 'Своя база', 'У зоні будівництва своєї гільдії твоє військо має −20% HP і −15% шкоди. Базу мають тримати споруди.'],
       ['⚔', 'Військо', 'Обери воїнів і тапни карту: дійдуть і поб’ються самі. Щоб штурмувати, тапни ворожу споруду: військо спершу зніме вежі, пушки й Заставу поруч.'],
+      ['👥', 'Мегагерой', 'Коли в тебе понад 50 воїнів, семеро однакових поруч стають одним великим. Б’ється він приблизно як семеро. Золоте кільце показує, скільки їх іще живі. Поранений добирає новачків сам.'],
       ['🔭', 'Розвідник', 'Відкриває туман, збирає дари ріки, ставить прапори. Базу ворога знайдено, коли видно споруду біля його гільдії.'],
       ['✨', 'Слава й перки', 'Слава піднімає рівень гільдії. На кожному парному рівні обираєш один перк із чотирьох.'],
       ['📜', 'Завдання', 'Кожні 4 хвилини всі отримують ті самі три завдання. Обери одне. Не встиг — згоріло.'],

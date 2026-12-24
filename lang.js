@@ -967,4 +967,16 @@ iPhone: «Поділитися» → «На початковий екран», �
 Прибрати бота|Remove bot|Bot entfernen
 Якщо зайде гравець, він займе місце бота. Бій лише з ботами не йде в статистику.|If a player joins, they take a bot’s seat. Matches against bots only don’t count in your stats.|Kommt ein Spieler dazu, übernimmt er den Platz eines Bots. Kämpfe nur gegen Bots zählen nicht für die Statistik.
 Яка саме особливість — дізнаєшся на старті|You’ll find out which twist when the match starts|Welche Besonderheit es ist, erfährst du beim Start
+Зв’язок перервався|Connection lost|Verbindung unterbrochen
+Повертаємо тебе в бій. Він чекає 5 хвилин.|Getting you back into the match. It waits for 5 minutes.|Wir bringen dich zurück in den Kampf. Er wartet 5 Minuten.
+Ти знову в бою|You’re back in the match|Du bist zurück im Kampf
+Зв’язок переривався. Зайди в кімнату ще раз|The connection dropped. Join the room again|Die Verbindung war weg. Tritt dem Raum erneut bei
+Зв’язок переривався. Почни ще раз|The connection dropped. Start again|Die Verbindung war weg. Starte erneut
+Очки Дерева тепер {}|Tree points are now {}|Baumpunkte zählen jetzt {}
+Ти відстаєш: найм на {} швидший, золота з кола {}|You’re behind: hiring is {} faster, gold from the circle {}|Du liegst zurück: Anwerben {} schneller, Gold aus dem Kreis {}
+Мегагерой|Megahero|Megaheld
+Мегагерой: стільки воїнів усередині|Megahero: this many warriors inside|Megaheld: so viele Krieger stecken darin
+Коли в тебе понад 50 воїнів, семеро однакових поруч стають одним великим. Б’ється він приблизно як семеро. Золоте кільце показує, скільки їх іще живі. Поранений добирає новачків сам.|Once you have over 50 warriors, seven of a kind standing together become one big one. It fights about like seven. The golden ring shows how many are still alive. A wounded one takes in recruits by itself.|Ab über 50 Kriegern werden sieben gleiche nebeneinander zu einem großen. Er kämpft etwa wie sieben. Der goldene Ring zeigt, wie viele noch leben. Ein verwundeter nimmt von selbst Rekruten auf.
+Що ближче кінець, то дорожче коло: від 5-ї хвилини очки ×2, від 10-ї ×3.|The later it gets, the more the circle is worth: points ×2 from minute 5, ×3 from minute 10.|Je später, desto wertvoller der Kreis: Punkte ×2 ab Minute 5, ×3 ab Minute 10.
+Відстаєш від першого на 10 000 очок — наймаєш швидше й береш із кола більше золота. Що більше відставання, то сильніша допомога.|Trailing the leader by 10,000 points? You hire faster and get more gold from the circle. The bigger the gap, the stronger the help.|10.000 Punkte hinter dem Ersten? Du wirbst schneller an und bekommst mehr Gold aus dem Kreis. Je größer der Rückstand, desto stärker die Hilfe.
 `;

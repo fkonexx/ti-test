@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 10.1 — сервер (мережа, кімнати, акаунти)
+//  ЧОТИРИ ІМПЕРІЇ 10.2 — сервер (мережа, кімнати, акаунти)
 //  Уся ігрова логіка — у game.js
 // ============================================================
 const express = require('express');
@@ -10,6 +10,11 @@ const bcrypt = require('bcryptjs');
 const db = require('./db');
 const G = require('./game');
 const Bots = require('./bots');
+const v8 = require('v8'), zlib = require('zlib');
+
+// помилка в одному місці не має зупиняти бої всіх гравців
+let lastErr = null; const oops = (w, e) => { lastErr = { at: new Date().toISOString(), where: w, msg: String(e && e.message || e).slice(0, 200) }; console.error('ПОМИЛКА', w, e); };
+process.on('uncaughtException', e => oops('uncaught', e)); process.on('unhandledRejection', e => oops('promise', e));
 
 const app = express();
 app.use(express.static(__dirname, { setHeaders(res, p) { if (/[\\/](assets|music|sprites)[\\/]/.test(p)) res.setHeader('Cache-Control', 'public, max-age=604800'); else res.setHeader('Cache-Control', 'no-cache'); } }));
@@ -17,6 +22,9 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/sprites.json', (req, res) => { let l = []; try { l = require('fs').readdirSync(path.join(__dirname, 'assets')); } catch (e) {} res.setHeader('Cache-Control', 'no-cache'); res.json(l); });   // які малюнки є — клієнт не просить відсутніх
 app.get('/info.json', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.json(G.info()); });   // числа для розділу «Інформація»
 app.get('/health', (req, res) => res.send('ok'));
+// стан сервера: коли запустився, скільки пам'яті, остання помилка
+let restored = 0;
+app.get('/status.json', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.json({ version: require('./package.json').version, startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(), upMin: Math.round(process.uptime() / 60), memMB: Math.round(process.memoryUsage().rss / 1048576), games: Object.values(rooms).filter(r => r.started).length, restored, load: Object.values(rooms).filter(r => r.loop).map(r => ({ min: r.state ? Math.round(r.state.t / 60) : 0, heroes: r.state ? G.headcount(r.state.units) : 0, tickMs: Math.round(r.load || 0), peakMs: Math.round(r.peak || 0) })), db: db.hasDB(), lastError: lastErr }); });
 const server = http.createServer(app);
 const io = new Server(server, { perMessageDeflate: { threshold: 1024 } });
 
@@ -34,9 +42,45 @@ function initRoomGame(room, opts) {
   if (room.debug) room.state.sandbox = true;
   room.lastGrid = {}; room.debugFog = false;
 }
+// ---------- бій переживає перезапуск сервера ----------
+// кожні 30 с знімок бою йде в базу; після перезапуску перший, хто повертається, його піднімає
+const SKIP = new Set(['_fields', '_vis', '_ug', '_bg', '_og', '_oi', '_cmds', '_pm', '_gok', 'fx']);
+let dying = false;
+function packRoom(room) {
+  const s = {}; for (const k in room.state) if (!SKIP.has(k)) s[k] = room.state[k]; s.fx = [];
+  return v8.serialize({ s, code: room.code, mode: room.mode, mod: room.mod, modPick: room.modPick, quick: room.quick, public: room.public, hasBots: room.hasBots, leaves: room.leaves || 0, players: room.players.map(p => ({ index: p.index, color: p.color, name: p.name, userId: p.userId || null, rejoinKey: p.rejoinKey, bot: p.bot || null, left: !!p.left })) });
+}
+const canSave = r => r.started && !r.debug && !r.tutorial && !r.done && r.state && r.state.winner === null;
+async function saveRoom(room) {
+  if (!db.hasDB() || !canSave(room)) return; room.savedAt = Date.now();
+  try { const buf = await new Promise((ok, no) => zlib.gzip(packRoom(room), { level: 1 }, (e, b) => e ? no(e) : ok(b))); await db.api().saveGame(room.code, buf); if (room.done) await db.api().dropGame(room.code); } catch (e) { oops('save', e); }
+}
+function forget(room) { room.done = true; if (room.loop) { clearInterval(room.loop); room.loop = null; } if (rooms[room.code] === room) delete rooms[room.code]; if (room.started && !room.debug && !room.tutorial) db.api().dropGame(room.code).catch(() => {}); }
+let saving = false;
+setInterval(async () => { if (saving || dying) return; saving = true; for (const r of Object.values(rooms)) if (r.loop && Date.now() - (r.savedAt || 0) > 30000) await saveRoom(r); saving = false; }, 5000);
+const reviving = {};
+function reviveRoom(code, key) {
+  if (rooms[code]) return Promise.resolve(rooms[code]);
+  return reviving[code] || (reviving[code] = (async () => {
+    try {
+      const buf = await db.api().loadGame(code); if (!buf || rooms[code]) return rooms[code] || null;
+      const d = v8.deserialize(zlib.gunzipSync(buf)); if (!d.players.some(p => p.rejoinKey === key)) return null;
+      const room = { code, host: null, started: true, state: d.s, loop: null, public: d.public, quick: d.quick, mode: d.mode, mod: d.mod, modPick: d.modPick, hasBots: d.hasBots, leaves: d.leaves, lastGrid: {}, savedAt: Date.now() };
+      room.players = d.players.map(p => Object.assign(p, { id: p.bot ? 'BOT_' + newKey() : 'GONE_' + newKey(), connected: !!p.bot, ready: true })); rooms[code] = room; bury(room); restored++; console.log('бій відновлено', code, Math.floor(d.s.t) + ' с'); return room;
+    } catch (e) { oops('revive', e); return null; } finally { delete reviving[code]; }
+  })());
+}
+// усі люди відпали: бій стоїть і чекає 5 хвилин
+function bury(room) { if (room.loop) { clearInterval(room.loop); room.loop = null; } clearTimeout(room.grave); room.empty = true; room.grave = setTimeout(() => { if (!humans(room).some(p => p.connected)) forget(room); }, 5 * 60 * 1000); }
+async function shutdown(sig) {
+  if (dying) return; dying = true; console.log(sig + ': зберігаю бої', Object.values(rooms).filter(canSave).length); for (const r of Object.values(rooms)) if (r.loop) { clearInterval(r.loop); r.loop = null; }
+  await Promise.race([Promise.all(Object.values(rooms).map(saveRoom)), new Promise(r => setTimeout(r, 10000))]); process.exit(0);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM')); process.on('SIGINT', () => shutdown('SIGINT'));
+
 function runLoop(room) {
   if (room.loop) clearInterval(room.loop);
-  room.loop = setInterval(() => tick(room), TICK_MS);
+  room.loop = setInterval(() => { try { tick(room); } catch (e) { if (!room.err) { room.err = true; oops('tick ' + room.code, e); } } }, TICK_MS);
 }
 function recomputePause(room) {
   if (!room.pauseReqs) room.pauseReqs = new Set();
@@ -48,11 +92,14 @@ function tick(room) {
   const s = room.state; if (!s || s.winner !== null) return;
   if (room.leavePauseUntil && Date.now() >= room.leavePauseUntil) room.leavePauseUntil = null;
   if (room.paused || (room.leavePauseUntil && Date.now() < room.leavePauseUntil)) { broadcast(room); return; }
+  // захист від зависання: якщо сервер не встигає, гра йде трохи повільніше, а зв'язок і чат живуть
+  const t0 = Date.now(); if (t0 < (room.nextAt || 0)) return; const sent = room.sent !== false;
   const n = room.speed || 1;
-  for (let k = 0; k < n && s.winner === null; k++) { s.fx = k === 0 ? [] : s.fx; G.step(s); if (room.hasBots) Bots.step(s); }
+  for (let k = 0; k < n && s.winner === null; k++) { s.fx = k === 0 && sent ? [] : s.fx; G.step(s); if (room.hasBots) Bots.step(s); }
   if (s.winner !== null) return finishGame(room, s.winner);
   if (room.hasBots && !humans(room).some(p => { const q = G.playerOf(s, p.index); return q && q.alive; })) return finishGame(room, G.chooseWinner(s));   // лишилися самі боти — не змушуємо чекати
-  broadcast(room);
+  room.sent = !((room.load || 0) > 70 && room.sent !== false); if (room.sent) broadcast(room);          // перевантаження: картинку шлемо через раз
+  const took = Date.now() - t0; room.load = (room.load || 0) * 0.9 + took * 0.1; if (room.load > (room.peak || 0)) room.peak = room.load; room.nextAt = room.load > 70 ? Date.now() + took * 0.6 : 0;
 }
 function sendState(sock, room, o, full, key) {
   const s = room.state; const vis = full ? null : G.visibleCells(s, o);
@@ -74,7 +121,7 @@ function broadcast(room) {
 }
 function thin(a, n) { if (a.length <= n) return a; const o = []; for (let i = 0; i < n; i++) o.push(a[Math.round(i * (a.length - 1) / (n - 1))]); return o; }
 function finishGame(room, winner) {
-  const s = room.state; if (!s) return; s.winner = winner; if (room.loop) { clearInterval(room.loop); room.loop = null; }
+  const s = room.state; if (!s) return; s.winner = winner; if (room.loop) { clearInterval(room.loop); room.loop = null; } room.done = true; if (!room.debug && !room.tutorial) db.api().dropGame(room.code).catch(() => {});
   broadcast(room); io.to(room.code).emit('gameOver', { winner, mode: s.mode, mod: s.mod, stats: G.buildStats(s), tutorial: !!room.tutorial, time: Math.floor(s.t), names: Object.fromEntries((room.players || []).filter(p => p.name).map(p => [p.index, p.name])), hist: thin(s.hist || [], 80) });
   if (!room.debug && !room.tutorial && humans(room).length > 1) saveMatchStats(room, winner);
 }
@@ -84,7 +131,7 @@ function saveMatchStats(room, winner) {
     if (!p.userId) continue;
     const es = st.find(x => x.index === p.index) || {}; const won = p.index === winner, draw = winner === -1;
     db.api().addStats(p.userId, { games: 1, wins: won ? 1 : 0, losses: won || draw ? 0 : 1, draws: draw ? 1 : 0, kills: es.kills || 0, made: es.made || 0, built: es.built || 0, razed: es.razed || 0, gathered: Math.floor(es.gathered || 0), best_guild: es.guildLevel || 0 }).catch(() => {});
-    db.api().addMatch(p.userId, { result: won ? 'win' : draw ? 'draw' : 'loss', duration: dur, players: nPlayers, kills: es.kills || 0, color: p.color }).catch(() => {});
+    db.api().addMatch(p.userId, { result: won ? 'win' : draw ? 'draw' : 'loss', duration: dur, players: nPlayers, kills: es.kills || 0, color: p.color, mode: s.mode, mod: s.mod || null }).catch(() => {});
   }
 }
 function broadcastLobby(room) { io.to(room.code).emit('lobby', { mode: room.mode || 'classic', mod: room.quick ? null : room.mod || null, modPick: room.modPick || 'random', quick: !!room.quick, code: room.code, host: room.host, started: room.started, players: room.players.map(p => ({ index: p.index, color: p.color, name: p.name, connected: p.connected, id: p.id, userId: p.userId || null, ready: !!p.ready, bot: p.bot || null })) }); }
@@ -103,7 +150,7 @@ function maybeStart(room) {
   if (!room.players.every(p => p.connected && p.ready)) return;
   startRoom(room);
 }
-function leaveCurrentRoom(socket) {
+function leaveCurrentRoom(socket, leaving) {
   { const r0 = rooms[socket.data.room]; if (r0 && r0.pauseReqs) { r0.pauseReqs.delete(socket.id); recomputePause(r0); } }
   const code = socket.data.room; socket.data.room = null;
   if (!code) return; const room = rooms[code]; if (!room) return; socket.leave(code);
@@ -114,10 +161,10 @@ function leaveCurrentRoom(socket) {
     if (humans(room).length === 0) { if (room.loop) clearInterval(room.loop); delete rooms[code]; return; }
     if (room.host === socket.id) room.host = humans(room)[0].id; broadcastLobby(room); maybeStart(room);
   } else {
-    const p = room.players.find(pp => pp.id === socket.id); if (p) { p.connected = false; p.left = true; }
-    if (!room.leavePauseUsed && room.state && room.state.winner === null && humans(room).some(pp => pp.connected)) { room.leavePauseUsed = true; room.leavePauseUntil = Date.now() + 5 * 60 * 1000; }
-    if (humans(room).every(pp => !pp.connected) && room.hasBots && room.state && room.state.winner === null) {   // бій із ботами чекає на гравця 5 хвилин
-      if (room.loop) { clearInterval(room.loop); room.loop = null; } clearTimeout(room.grave); room.grave = setTimeout(() => { if (rooms[code] === room && !humans(room).some(pp => pp.connected)) delete rooms[code]; }, 5 * 60 * 1000);
+    const p = room.players.find(pp => pp.id === socket.id); if (p) { p.connected = false; p.left = !!leaving; }
+    if (p && (room.leaves || 0) < 3 && room.state && room.state.winner === null && humans(room).some(pp => pp.connected)) { room.leaves = (room.leaves || 0) + 1; room.leavePauseUntil = Date.now() + 5 * 60 * 1000; }
+    if (humans(room).every(pp => !pp.connected) && room.state && room.state.winner === null && !dying) {   // бій чекає на гравців 5 хвилин
+      bury(room); saveRoom(room);
     } else if (humans(room).every(pp => !pp.connected)) { if (room.loop) clearInterval(room.loop); delete rooms[code]; } else broadcastLobby(room);
   }
 }
@@ -156,7 +203,7 @@ function applyMode(room, mode, mod) {
 
 let onlineCount = 0;
 function publicRoomsInfo() {
-  return Object.values(rooms).filter(r => r.public).map(r => ({
+  return Object.values(rooms).filter(r => r.public && humans(r).some(p => p.connected)).map(r => ({
     code: r.code, players: [...new Set(r.players.filter(p => p.connected && !String(p.id).startsWith('BOT')).map(p => p.id))].length,
     max: 4, mode: r.mode || 'classic', mod: r.quick ? null : r.mod || null, started: !!r.started, elapsed: (r.started && r.state) ? Math.floor(r.state.t) : 0, host: (r.players[0] && r.players[0].name) || 'Гравець'
   }));
@@ -186,7 +233,8 @@ io.on('connection', (socket) => {
   });
   socket.on('authToken', async ({ token } = {}) => {
     const id = db.verifyToken(token); if (!id) return socket.emit('authErr', '');
-    const u = await db.api().getById(id).catch(() => null); if (!u) return socket.emit('authErr', '');
+    let u = null; for (let k = 0; ; k++) { try { u = await db.api().getById(id); break; } catch (e) { if (k > 3) return oops('auth', e); await new Promise(r => setTimeout(r, 1500)); } }   // база спить — чекаємо, а не викидаємо гравця
+    if (!u) return socket.emit('authErr', '');
     doAuth(u);
   });
   socket.on('logout', () => { socket.data.userId = null; socket.data.nick = null; });
@@ -260,17 +308,20 @@ io.on('connection', (socket) => {
     try { G.command(room.state, socket.data.index, cmd); } catch (e) { console.error('command', e); }
   });
   socket.on('pingCheck', (ts) => socket.emit('pongCheck', ts));
-  socket.on('leaveRoom', () => leaveCurrentRoom(socket));
-  socket.on('rejoinRoom', ({ code, rejoinKey } = {}) => {
-    const room = rooms[(code || '').toUpperCase()];
-    if (!room || !room.started || !room.state || room.state.winner !== null) return socket.emit('errorMsg', 'Бій уже завершився');
+  socket.on('leaveRoom', () => leaveCurrentRoom(socket, true));
+  socket.on('rejoinRoom', async ({ code, rejoinKey, auto } = {}) => {
+    code = String(code || '').toUpperCase(); const room = await reviveRoom(code, rejoinKey); if (!socket.connected) return;
+    if (!room || !room.started || !room.state || room.state.winner !== null) return auto ? socket.emit('rejoinFail') : socket.emit('errorMsg', 'Бій уже завершився');
     const p = room.players.find(pp => pp.rejoinKey === rejoinKey);
-    if (!p) return socket.emit('errorMsg', 'Не вдалося повернутися до бою');
-    leaveCurrentRoom(socket);
+    if (!p || !rejoinKey) return socket.emit('errorMsg', 'Не вдалося повернутися до бою');
+    if (p.id !== socket.id) { leaveCurrentRoom(socket); const old = io.sockets.sockets.get(p.id); if (old) { old.leave(room.code); old.data.room = null; } }
+    if (room.host === p.id || !room.host) room.host = socket.id;
     p.id = socket.id; p.connected = true; p.left = false;
     socket.data.room = room.code; socket.data.index = p.index; socket.data.debug = false; socket.join(room.code);
     if (room.pauseReqs) { room.pauseReqs.delete(socket.id); recomputePause(room); }
-    room.leavePauseUntil = null; delete room.lastGrid[p.index]; clearTimeout(room.grave); if (!room.loop) runLoop(room);
+    // піднявся порожній бій — до хвилини чекаємо на решту
+    if (humans(room).every(q => q.connected)) { room.leavePauseUntil = null; room.empty = false; } else if (room.empty) { room.empty = false; room.leavePauseUntil = humans(room).some(q => !q.connected && !q.left) || !room.leavePauseUntil ? Date.now() + 60000 : null; } else room.leavePauseUntil = null;
+    delete room.lastGrid[p.index]; clearTimeout(room.grave); if (!room.loop) runLoop(room);
     socket.emit('joined', { code: room.code, index: p.index, color: p.color, host: room.host === socket.id, rejoinKey: p.rejoinKey });
     socket.emit('gameStarted', startPayload(room));
     broadcastLobby(room);
@@ -287,5 +338,5 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
-db.init().catch(e => console.error('db init', e));
-server.listen(PORT, () => console.log('Чотири Імперії 10.1 — сервер на порту ' + PORT));
+// спершу база, потім гравці: інакше після перезапуску їх викидало на екран входу
+db.init().catch(e => oops('db init', e)).finally(() => server.listen(PORT, () => console.log('Чотири Імперії 10.2 — сервер на порту ' + PORT)));

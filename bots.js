@@ -116,7 +116,7 @@ function scout(s, p, A, cmd) {
 // ---- військо ----
 function army(s, p, A, L, cmd) {
   if (s.peace > 0) return; const o = p.index, h = p.home, U = s.units.filter(u => u.owner === o && !u.scout); if (!U.length) { A.task = null; return; }
-  const cap = G.armyCap(s, p), n = U.length, ids = l => l.map(u => u.id), go = (l, x, y, march) => { if (l.length) cmd({ type: 'move', ids: ids(l), x, y, march }); };
+  const cap = G.armyCap(s, p), n = G.headcount(U), ids = l => l.map(u => u.id), go = (l, x, y, march) => { if (l.length) cmd({ type: 'move', ids: ids(l), x, y, march }); };
   const zone = G.buildRadius(p) + 4, near = s.units.filter(e => e.owner !== o && !e.scout && e.hp > 0 && dist(e.x, e.y, h.x, h.y) < zone && (!A.vis || A.vis[Math.round(e.y) * W + Math.round(e.x)]));
   // вміння й зілля — коли б'ємося
   const fight = U.some(u => s.t - u.lastAtk < 2 && s.t - u.lastHit < 3), T = A.task;
@@ -124,7 +124,7 @@ function army(s, p, A, L, cmd) {
     if ((p.ability === 'warcry' && fight && n >= 8) || (p.ability === 'mercenaries' && (near.length >= 3 || (T && T.k === 'storm'))) || (p.ability === 'bulwark' && p.alarm && s.t - p.alarm.at < 4 && near.length >= 4)) cmd({ type: 'ability' });
     else if (p.ability === 'rockfall') { const b = s.buildings.find(b => b.owner !== o && b.hp > 0 && (b.type === 'outpost' || b.type === 'tower' || b.type === 'cannon' || b.type === 'guild') && A.vis && A.vis[b.cy * W + b.cx] && !(s.tree && b.type === 'outpost') && !(b.type === 'guild' && G.guildProtected(s, b.owner))); if (b) cmd({ type: 'ability', x: b.cx, y: b.cy }); }
   }
-  if (L.alch && fight && n >= 8 && s.t >= p.potionUntil && p.brewCd <= 0) { const hurt = U.reduce((a, u) => a + u.hp / u.maxHp, 0) / n; cmd({ type: 'brew', k: hurt < 0.6 ? 'life' : Math.random() < 0.6 ? 'fury' : 'stone' }); }
+  if (L.alch && fight && n >= 8 && s.t >= p.potionUntil && p.brewCd <= 0) { const hurt = U.reduce((a, u) => a + u.hp / u.maxHp, 0) / U.length; cmd({ type: 'brew', k: hurt < 0.6 ? 'life' : Math.random() < 0.6 ? 'fury' : 'stone' }); }
   // оборона: усі, хто недалеко, йдуть на ворога біля бази
   if (near.length >= 2 || (p.alarm && s.t - p.alarm.at < 5)) {
     const home = U.filter(u => dist(u.x, u.y, h.x, h.y) < 34 && !(p.storm && p.storm.ids.has(u.id) && p.storm.ph === 'hit')); if (home.length) { const e = near[0] || { x: p.alarm.x, y: p.alarm.y }; const idle = home.filter(u => s.t - u.lastAtk > 2); go(idle, e.x, e.y); A.def = s.t; }
@@ -132,7 +132,7 @@ function army(s, p, A, L, cmd) {
   }
   if (s.tree) return treeArmy(s, p, A, L, cmd, U, cap);
   if (T && T.k === 'storm') {
-    const S = U.filter(u => T.ids.has(u.id)); if (S.length < T.n * L.back) { go(S, h.x, h.y + 3, true); p.storm = null; A.task = { k: 'rest', until: s.t + 25 }; return; }
+    const S = U.filter(u => T.ids.has(u.id)); if (G.headcount(S) < T.n * L.back) { go(S, h.x, h.y + 3, true); p.storm = null; A.task = { k: 'rest', until: s.t + 25 }; return; }
     if (p.storm) return; const f = G.playerOf(s, T.foe); if (!f || !f.alive) { A.task = null; return; } if (strike(s, p, f, S, cmd)) T.ids = new Set(ids(S)); else A.task = null; return;
   }
   if (T && T.k === 'rest') { if (s.t < T.until) return; A.task = null; }
@@ -140,7 +140,7 @@ function army(s, p, A, L, cmd) {
   const foes = s.players.filter(e => e.alive && e.index !== o && (p.found.includes(e.index) || s.t > 600)), want = Math.max(L.army, cap * L.need), late = s.phase >= 2;
   if (foes.length && s.t > (late ? 0 : L.first) && n >= (late ? Math.min(want, 12) : want)) {
     const f = foes.reduce((a, b) => foeCost(s, p, b) < foeCost(s, p, a) ? b : a), S = U;
-    if (strike(s, p, f, S, cmd)) { A.task = { k: 'storm', foe: f.index, n: S.length, ids: new Set(ids(S)) }; if (L.alch) cmd({ type: 'brew', k: 'stone' }); return; }
+    if (strike(s, p, f, S, cmd)) { A.task = { k: 'storm', foe: f.index, n: G.headcount(S), ids: new Set(ids(S)) }; if (L.alch) cmd({ type: 'brew', k: 'stone' }); return; }
   }
   // дрібні справи: табори монстрів та аванпост
   if (T && T.k === 'camp') { const c = s.camps[T.id]; if (c.alive && n >= FIGHT[c.kind] * 0.5 && s.t < T.until) { go(U.filter(u => !u.hasCmd && dist(u.x, u.y, c.x, c.y) > 3), c.x, c.y); return; } A.task = null; }
@@ -157,7 +157,7 @@ function muster(s, p, A) {
   if (A.mp && A.mr === p.zod) return A.mp; A.mr = p.zod; const h = p.home, br = s.bridges.reduce((a, b) => dist(b.x, b.y, h.x, h.y) < dist(a.x, a.y, h.x, h.y) ? b : a), d = dist(br.x, br.y, h.x, h.y), r = Math.min(d * 0.6, G.buildRadius(p) * 0.75 + 2);
   return (A.mp = G.nearestLand(s, h.x + (br.x - h.x) / d * r, h.y + (br.y - h.y) / d * r));
 }
-function foeCost(s, p, e) { return dist(e.home.x, e.home.y, p.home.x, p.home.y) + s.units.filter(u => u.owner === e.index && !u.scout).length * 0.8; }
+function foeCost(s, p, e) { return dist(e.home.x, e.home.y, p.home.x, p.home.y) + G.headcount(s.units.filter(u => u.owner === e.index && !u.scout)) * 0.8; }
 function strike(s, p, f, S, cmd) {
   const c = S.reduce((a, u) => [a[0] + u.x / S.length, a[1] + u.y / S.length], [0, 0]), B = s.buildings.filter(b => b.owner === f.index && b.hp > 0 && !b.con && b.type !== 'landmine' && b.type !== 'flag');
   const b = B.find(b => b.type === 'outpost') || B.find(b => b.type === 'guild') || B.sort((a, b) => dist(a.cx, a.cy, c[0], c[1]) - dist(b.cx, b.cy, c[0], c[1]))[0]; if (!b) return false;
@@ -165,11 +165,11 @@ function strike(s, p, f, S, cmd) {
 }
 // ---- режим «Дерево знань» ----
 function treeArmy(s, p, A, L, cmd, U, cap) {
-  const T = s.tree, inz = U.filter(u => dist(u.x, u.y, T.x, T.y) <= 5.5), out = U.filter(u => dist(u.x, u.y, T.x, T.y) > 5.5), foes = s.units.filter(u => u.owner !== p.index && !u.scout && dist(u.x, u.y, T.x, T.y) <= 7).length;
-  if (p.storm) { if (out.length > p.storm.ids.size + 6 && p.storm.ph === 'go') p.storm = null; else return; }
+  const T = s.tree, inz = U.filter(u => dist(u.x, u.y, T.x, T.y) <= 5.5), out = U.filter(u => dist(u.x, u.y, T.x, T.y) > 5.5), foes = G.headcount(s.units.filter(u => u.owner !== p.index && !u.scout && dist(u.x, u.y, T.x, T.y) <= 7));
+  if (p.storm) { if (G.headcount(out) > p.storm.n + 6 && p.storm.ph === 'go') p.storm = null; else return; }
   // сил менше — відступаємо й збираємось, інакше підсилюємо тих, хто біля Дерева
   const free = out.filter(u => !u.hasCmd || s.t - u.lastAtk > 6), need = inz.length ? 4 : Math.max(5, Math.min(cap * L.need, foes * 0.95 + 2, s.t < 200 ? 7 : 40));
-  if (free.length >= need) { cmd({ type: 'storm', ids: free.map(u => u.id), x: T.x, y: T.y }); return; }
+  if (G.headcount(free) >= need) { cmd({ type: 'storm', ids: free.map(u => u.id), x: T.x, y: T.y }); return; }
   if (!inz.length) { const m = muster(s, p, A); const l = free.filter(u => !u.hasCmd && dist(u.x, u.y, m[0], m[1]) > 6); if (l.length) cmd({ type: 'move', ids: l.map(u => u.id), x: m[0] + rnd(-2, 2), y: m[1] + rnd(-2, 2) }); }
 }
 

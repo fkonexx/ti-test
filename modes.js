@@ -69,8 +69,8 @@ let scoreSig = '';
 function modesTick() {
   const M = st.me; if (!M) return;
   if (st.tree) {
-    const s = document.getElementById('scorebar'), L = st.tree.s.slice().sort((a, b) => b[1] - a[1]), sig = JSON.stringify([L, st.tree.l]);
-    if (sig !== scoreSig) { scoreSig = sig; s.innerHTML = `<b class="tl">⏱ ${fmtTime(st.tree.l)}</b>` + L.map(([o, v, n]) => `<span class="${o === me.index ? 'me' : ''}" style="--tc:${COL[IDX[o]]}"><i></i><b>${nf(v)}</b><small>👥${Math.min(20, n)}${n > 20 ? '+' : ''}</small></span>`).join(''); s.classList.remove('hidden'); }
+    const s = document.getElementById('scorebar'), L = st.tree.s.slice().sort((a, b) => b[1] - a[1]), sig = JSON.stringify([L, st.tree.l, st.tree.x]);
+    if (sig !== scoreSig) { scoreSig = sig; s.innerHTML = `<b class="tl">⏱ ${fmtTime(st.tree.l)}${st.tree.x > 1 ? `<em>×${st.tree.x}</em>` : ''}</b>` + L.map(([o, v, n]) => `<span class="${o === me.index ? 'me' : ''}" style="--tc:${COL[IDX[o]]}"><i></i><b>${nf(v)}</b><small>👥${Math.min(20, n)}${n > 20 ? '+' : ''}</small></span>`).join(''); s.classList.remove('hidden'); }
   }
   const a = document.getElementById('alarmBtn'), on = !!M.alarm; if (a.classList.contains('hidden') === on) a.classList.toggle('hidden', !on);
   if (on && M.alarm.n !== alarmN) { alarmN = M.alarm.n; sfx('alarm'); }
@@ -113,14 +113,15 @@ function stormTap(x, y) {
 }
 
 // ---------- алхімія ----------
-function openAlch() { ensurePanels(); closeMenus(); closePanels(); alchPanel._h = ''; alchPanel.classList.remove('hidden'); renderAlch(); syncDock(); }
+let alchAt = -1e9;      // вікно щойно відкрилось під пальцем — той самий дотик зілля не варить
+function openAlch() { alchAt = performance.now(); ensurePanels(); closeMenus(); closePanels(); alchPanel._h = ''; alchPanel.classList.remove('hidden'); renderAlch(); syncDock(); }
 function renderAlch() {
   const M = st.me, P = M.potion, C = { food: 15, gold: 10 }, busy = !!P || M.brewCd > 0, can = !busy && M.alch && canAfford(C);
   const sig = [P ? P.k : '', busy, can, M.alch, GM.mod].join('|'), txt = !M.alch ? 'Дім алхіміка зруйновано.' : P ? `${POT[P.k][1]} діє ще ${fmtTime(P.l)}` : M.brewCd > 0 ? 'Котел холоне: ' + fmtTime(M.brewCd) : 'Обери зілля. Воно одразу подіє на всю армію на 2 хвилини.';
   if (alchPanel._h === sig) { const t = alchPanel.querySelector('[data-t]'); if (t && t.textContent !== txt) t.textContent = txt; return; } alchPanel._h = sig;
-  alchPanel.innerHTML = `<div class="pnhead">🧪 Дім алхіміка<button class="pnx" data-x aria-label="Закрити">✕</button></div><div class="pnsub" data-t>${txt}</div><div class="pots">` + Object.entries(POT).map(([k, [i, n, d, c]]) => `<button class="pot${P && P.k === k ? ' on' : ''}" data-p="${k}" style="--pc:${c}"${can ? '' : ' disabled'}><b>${i}</b><span><strong>${n}</strong><small>${d}</small></span></button>`).join('') + `</div><div class="arnext">Ціна: ${costStr(C)}</div>`;
+  alchPanel.innerHTML = `<div class="pnhead">🧪 Дім алхіміка<button class="pnx" data-x aria-label="Закрити">✕</button></div><div class="pnsub" data-t>${txt}</div><div class="pots">` + Object.entries(POT).map(([k, [i, n, d, c]]) => `<button class="pot${P && P.k === k ? ' on' : ''}" data-p="${k}" style="--pc:${c}"${can ? '' : ' disabled'}><img src="assets/potion_${k}.webp?v=${SPV}" alt=""><span><strong>${n}</strong><small>${d}</small></span></button>`).join('') + `</div><div class="arnext">Ціна: ${costStr(C)}</div>`;
   alchPanel.querySelector('[data-x]').onclick = () => { alchPanel.classList.add('hidden'); syncDock(); };
-  alchPanel.querySelectorAll('[data-p]').forEach(b => tapBtn(b, () => { if (b.disabled) return; socket.emit('command', { type: 'brew', k: b.dataset.p }); sfx('build'); banner('🧪 ' + POT[b.dataset.p][1] + ' · ' + POT[b.dataset.p][2]); }));
+  alchPanel.querySelectorAll('[data-p]').forEach(b => tapBtn(b, () => { if (b.disabled || performance.now() - alchAt < 500) return; socket.emit('command', { type: 'brew', k: b.dataset.p }); sfx('build'); banner('🧪 ' + POT[b.dataset.p][1] + ' · ' + POT[b.dataset.p][2]); }));
 }
 
 // ---------- трофеї: ціна знищеної споруди злітає над руїнами ----------
@@ -146,6 +147,6 @@ let treeImg = null;
 // ---------- «Інформація»: вкладка «Режими» ----------
 function infoModes() {
   return '<div class="minfo">' + Object.entries(MODE_INFO).map(([, [n, d, im]]) => `<div><img src="assets/${im}.webp?v=${SPV}" alt=""><b>${n}</b><p>${d}</p></div>`).join('') + '</div><h3>Дерево знань: правила</h3><ul class="rules">'
-    + ['Кожен воїн у колі щосекунди приносить очки: звичайний 10, елітний 13, облога 15.', 'Рахуються до 20 воїнів гравця. Якщо їх більше, гра бере найцінніших.', 'Поки в колі є хоч один твій воїн, маєш +0,5 золота за секунду.', 'Застави й гільдії знищити не можна. Стін немає.', 'Біля Дерева можна ставити вежі, але лише поруч зі своїм прапором.', 'Слава йде в 1,5 раза швидше. Перк «Великий мур» тут зміцнює вежі.', 'Очки й час видно всім. На 15-й хвилині перемагає той, у кого очок більше.'].map(t => `<li>${t}</li>`).join('')
+    + ['Кожен воїн у колі щосекунди приносить очки: звичайний 10, елітний 13, облога 15.', 'Рахуються до 20 воїнів гравця. Якщо їх більше, гра бере найцінніших.', 'Що ближче кінець, то дорожче коло: від 5-ї хвилини очки ×2, від 10-ї ×3.', 'Відстаєш від першого на 10 000 очок — наймаєш швидше й береш із кола більше золота. Що більше відставання, то сильніша допомога.', 'Поки в колі є хоч один твій воїн, маєш +0,5 золота за секунду.', 'Застави й гільдії знищити не можна. Стін немає.', 'Біля Дерева можна ставити вежі, але лише поруч зі своїм прапором.', 'Слава йде в 1,5 раза швидше. Перк «Великий мур» тут зміцнює вежі.', 'Очки й час видно всім. На 15-й хвилині перемагає той, у кого очок більше.'].map(t => `<li>${t}</li>`).join('')
     + '</ul><h3>Особливості долини</h3><div class="modl">' + Object.values(MOD_INFO).map(([i, n, d]) => `<div><span>${i}</span><b>${n}</b><p>${d}</p></div>`).join('') + '</div><h3>Зілля</h3><div class="modl">' + Object.values(POT).map(([i, n, d]) => `<div><span>${i}</span><b>${n}</b><p>${d}</p></div>`).join('') + '</div><p class="hint l">Зілля діє 2 хвилини. Наступне можна варити через хвилину після закінчення.</p>';
 }
