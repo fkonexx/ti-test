@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 10.0 — сервер (мережа, кімнати, акаунти)
+//  ЧОТИРИ ІМПЕРІЇ 10.1 — сервер (мережа, кімнати, акаунти)
 //  Уся ігрова логіка — у game.js
 // ============================================================
 const express = require('express');
@@ -9,6 +9,7 @@ const { Server } = require('socket.io');
 const bcrypt = require('bcryptjs');
 const db = require('./db');
 const G = require('./game');
+const Bots = require('./bots');
 
 const app = express();
 app.use(express.static(__dirname, { setHeaders(res, p) { if (/[\\/](assets|music|sprites)[\\/]/.test(p)) res.setHeader('Cache-Control', 'public, max-age=604800'); else res.setHeader('Cache-Control', 'no-cache'); } }));
@@ -29,6 +30,7 @@ function newKey() { return Math.random().toString(36).slice(2, 10) + Math.random
 function startPayload(room, extra) { const s = room.state; return Object.assign({ W, H, biomes: s.biomes, terr: Array.from(s.terr, v => v === 5 ? 3 : v), wt: s.wt, mode: s.mode, mod: s.mod, tree: s.tree || null, cycle: s.cycle, peace: Math.round(s.peace + s.t) }, extra || {}); }
 function initRoomGame(room, opts) {
   room.state = G.initGame(room.players.map(p => p.index), Object.assign({ mode: room.mode, mod: room.mod }, opts));
+  for (const p of room.players) if (p.bot) Bots.attach(room.state, p.index, p.bot);
   if (room.debug) room.state.sandbox = true;
   room.lastGrid = {}; room.debugFog = false;
 }
@@ -47,8 +49,9 @@ function tick(room) {
   if (room.leavePauseUntil && Date.now() >= room.leavePauseUntil) room.leavePauseUntil = null;
   if (room.paused || (room.leavePauseUntil && Date.now() < room.leavePauseUntil)) { broadcast(room); return; }
   const n = room.speed || 1;
-  for (let k = 0; k < n && s.winner === null; k++) { s.fx = k === 0 ? [] : s.fx; G.step(s); }
+  for (let k = 0; k < n && s.winner === null; k++) { s.fx = k === 0 ? [] : s.fx; G.step(s); if (room.hasBots) Bots.step(s); }
   if (s.winner !== null) return finishGame(room, s.winner);
+  if (room.hasBots && !humans(room).some(p => { const q = G.playerOf(s, p.index); return q && q.alive; })) return finishGame(room, G.chooseWinner(s));   // лишилися самі боти — не змушуємо чекати
   broadcast(room);
 }
 function sendState(sock, room, o, full, key) {
@@ -73,7 +76,7 @@ function thin(a, n) { if (a.length <= n) return a; const o = []; for (let i = 0;
 function finishGame(room, winner) {
   const s = room.state; if (!s) return; s.winner = winner; if (room.loop) { clearInterval(room.loop); room.loop = null; }
   broadcast(room); io.to(room.code).emit('gameOver', { winner, mode: s.mode, mod: s.mod, stats: G.buildStats(s), tutorial: !!room.tutorial, time: Math.floor(s.t), names: Object.fromEntries((room.players || []).filter(p => p.name).map(p => [p.index, p.name])), hist: thin(s.hist || [], 80) });
-  if (!room.debug && !room.tutorial) saveMatchStats(room, winner);
+  if (!room.debug && !room.tutorial && humans(room).length > 1) saveMatchStats(room, winner);
 }
 function saveMatchStats(room, winner) {
   const s = room.state; const st = G.buildStats(s); const dur = Math.floor(s.t); const nPlayers = room.players.filter(p => p.userId).length;
@@ -84,8 +87,12 @@ function saveMatchStats(room, winner) {
     db.api().addMatch(p.userId, { result: won ? 'win' : draw ? 'draw' : 'loss', duration: dur, players: nPlayers, kills: es.kills || 0, color: p.color }).catch(() => {});
   }
 }
-function broadcastLobby(room) { io.to(room.code).emit('lobby', { mode: room.mode || 'classic', mod: room.mod || null, modPick: room.modPick || 'random', code: room.code, host: room.host, started: room.started, players: room.players.map(p => ({ index: p.index, color: p.color, name: p.name, connected: p.connected, id: p.id, userId: p.userId || null, ready: !!p.ready })) }); }
+function broadcastLobby(room) { io.to(room.code).emit('lobby', { mode: room.mode || 'classic', mod: room.quick ? null : room.mod || null, modPick: room.modPick || 'random', quick: !!room.quick, code: room.code, host: room.host, started: room.started, players: room.players.map(p => ({ index: p.index, color: p.color, name: p.name, connected: p.connected, id: p.id, userId: p.userId || null, ready: !!p.ready, bot: p.bot || null })) }); }
+function humans(room) { return room.players.filter(p => !p.bot && !String(p.id).startsWith('BOT')); }
+// після зміни складу: номер, колір і прив'язка кожного гравця
+function reindex(room) { room.players.forEach((p, i) => { p.index = i; p.color = COLORS[i]; const k = io.sockets.sockets.get(p.id); if (k) k.data.index = i; }); }
 function startRoom(room) {
+  room.hasBots = room.players.some(p => p.bot);
   initRoomGame(room); room.started = true;
   io.to(room.code).emit('gameStarted', startPayload(room));
   runLoop(room); broadcastLobby(room);
@@ -103,13 +110,15 @@ function leaveCurrentRoom(socket) {
   if (room.debug || room.tutorial) { if (room.loop) clearInterval(room.loop); delete rooms[code]; return; }
   if (!room.started) {
     room.players = room.players.filter(p => p.id !== socket.id);
-    room.players.forEach((p, i) => { p.index = i; p.color = COLORS[i]; });
-    if (room.players.length === 0) { if (room.loop) clearInterval(room.loop); delete rooms[code]; return; }
-    if (room.host === socket.id) room.host = room.players[0].id; broadcastLobby(room); maybeStart(room);
+    reindex(room);
+    if (humans(room).length === 0) { if (room.loop) clearInterval(room.loop); delete rooms[code]; return; }
+    if (room.host === socket.id) room.host = humans(room)[0].id; broadcastLobby(room); maybeStart(room);
   } else {
     const p = room.players.find(pp => pp.id === socket.id); if (p) { p.connected = false; p.left = true; }
-    if (!room.leavePauseUsed && room.state && room.state.winner === null && room.players.some(pp => pp.connected)) { room.leavePauseUsed = true; room.leavePauseUntil = Date.now() + 5 * 60 * 1000; }
-    if (room.players.every(pp => !pp.connected)) { if (room.loop) clearInterval(room.loop); delete rooms[code]; } else broadcastLobby(room);
+    if (!room.leavePauseUsed && room.state && room.state.winner === null && humans(room).some(pp => pp.connected)) { room.leavePauseUsed = true; room.leavePauseUntil = Date.now() + 5 * 60 * 1000; }
+    if (humans(room).every(pp => !pp.connected) && room.hasBots && room.state && room.state.winner === null) {   // бій із ботами чекає на гравця 5 хвилин
+      if (room.loop) { clearInterval(room.loop); room.loop = null; } clearTimeout(room.grave); room.grave = setTimeout(() => { if (rooms[code] === room && !humans(room).some(pp => pp.connected)) delete rooms[code]; }, 5 * 60 * 1000);
+    } else if (humans(room).every(pp => !pp.connected)) { if (room.loop) clearInterval(room.loop); delete rooms[code]; } else broadcastLobby(room);
   }
 }
 function startDebug(socket) {
@@ -149,7 +158,7 @@ let onlineCount = 0;
 function publicRoomsInfo() {
   return Object.values(rooms).filter(r => r.public).map(r => ({
     code: r.code, players: [...new Set(r.players.filter(p => p.connected && !String(p.id).startsWith('BOT')).map(p => p.id))].length,
-    max: 4, mode: r.mode || 'classic', mod: r.mod || null, started: !!r.started, elapsed: (r.started && r.state) ? Math.floor(r.state.t) : 0, host: (r.players[0] && r.players[0].name) || 'Гравець'
+    max: 4, mode: r.mode || 'classic', mod: r.quick ? null : r.mod || null, started: !!r.started, elapsed: (r.started && r.state) ? Math.floor(r.state.t) : 0, host: (r.players[0] && r.players[0].name) || 'Гравець'
   }));
 }
 io.on('connection', (socket) => {
@@ -186,9 +195,9 @@ io.on('connection', (socket) => {
   socket.on('getLeaderboard', async () => { const list = await db.api().leaderboard(20).catch(() => []); const me = socket.data.userId ? await db.api().rankOf(socket.data.userId).catch(() => null) : null; socket.emit('leaderboard', { list, me }); });
   socket.on('enterTest', () => startDebug(socket));
   socket.on('startTutorial', ({ name } = {}) => startTutorial(socket, name));
-  socket.on('createRoom', ({ name, isPublic, mode, mod } = {}) => {
+  socket.on('createRoom', ({ name, isPublic, quick, mode, mod } = {}) => {
     leaveCurrentRoom(socket);
-    const code = newRoomCode(); const room = { code, host: socket.id, started: false, players: [], state: null, loop: null, public: !!isPublic }; rooms[code] = room; applyMode(room, mode, mod);
+    const code = newRoomCode(); const room = { code, host: socket.id, started: false, players: [], state: null, loop: null, public: !!isPublic, quick: !!quick }; rooms[code] = room; applyMode(room, mode, mod);
     room.players.push({ id: socket.id, userId: socket.data.userId || null, rejoinKey: newKey(), name: (socket.data.nick || name || 'Гравець 1').slice(0, 16), index: 0, color: COLORS[0], connected: true, ready: false });
     socket.data.room = code; socket.data.index = 0; socket.data.debug = false; socket.join(code);
     socket.emit('joined', { code, index: 0, color: COLORS[0], host: true, rejoinKey: room.players[0].rejoinKey }); broadcastLobby(room);
@@ -198,16 +207,33 @@ io.on('connection', (socket) => {
     if (code === DEBUG_CODE) return startDebug(socket);
     const room = rooms[code];
     if (!room) return socket.emit('errorMsg', 'Кімнату не знайдено');
-    if (room.started) return socket.emit('errorMsg', 'Гра вже почалась');
+    const bot = room.players.filter(p => p.bot && (!room.started || (room.state && room.state.winner === null && G.playerOf(room.state, p.index).alive))).pop();
+    if (room.started && !bot) return socket.emit('errorMsg', 'Гра вже почалась');
+    if (bot) {   // гравець сідає на місце бота — і до старту, і посеред бою
+      Object.assign(bot, { id: socket.id, userId: socket.data.userId || null, rejoinKey: newKey(), name: (socket.data.nick || name || ('Гравець ' + (bot.index + 1))).slice(0, 16), connected: true, ready: false, bot: null });
+      socket.data.room = code; socket.data.index = bot.index; socket.data.debug = false; socket.join(code);
+      socket.emit('joined', { code, index: bot.index, color: bot.color, host: false, rejoinKey: bot.rejoinKey });
+      if (room.started) { Bots.detach(room.state, bot.index); delete room.lastGrid[bot.index]; recomputePause(room); clearTimeout(room.grave); if (!room.loop) runLoop(room); socket.emit('gameStarted', startPayload(room)); }
+      return broadcastLobby(room);
+    }
     if (room.players.length >= 4) return socket.emit('errorMsg', 'Кімната повна (макс. 4)');
     const index = room.players.length;
     const rk = newKey(); room.players.push({ id: socket.id, userId: socket.data.userId || null, rejoinKey: rk, name: (socket.data.nick || name || ('Гравець ' + (index + 1))).slice(0, 16), index, color: COLORS[index], connected: true, ready: false });
     socket.data.room = code; socket.data.index = index; socket.data.debug = false; socket.join(code);
     socket.emit('joined', { code, index, color: COLORS[index], host: room.host === socket.id, rejoinKey: rk }); broadcastLobby(room);
   });
+  // боти: додає, прибирає і змінює рівень господар кімнати
+  const botRoom = () => { const r = rooms[socket.data.room]; return r && r.host === socket.id && !r.started && !r.debug ? r : null; };
+  socket.on('addBot', () => {
+    const room = botRoom(); if (!room || room.players.length >= 4) return; const used = room.players.map(p => p.name), names = Bots.NAMES.filter(n => !used.includes(n)), index = room.players.length;
+    for (const p of humans(room)) p.ready = false;
+    room.players.push({ id: 'BOT_' + newKey(), bot: room.botLvl || 'normal', name: names[Math.floor(Math.random() * names.length)], index, color: COLORS[index], connected: true, ready: true }); broadcastLobby(room);
+  });
+  socket.on('botLevel', ({ id } = {}) => { const room = botRoom(), p = room && room.players.find(q => q.bot && q.id === id); if (!p) return; const L = Object.keys(Bots.LEVELS); p.bot = room.botLvl = L[(L.indexOf(p.bot) + 1) % L.length]; broadcastLobby(room); });
+  socket.on('kickBot', ({ id } = {}) => { const room = botRoom(); if (!room || !room.players.some(q => q.bot && q.id === id)) return; room.players = room.players.filter(q => q.id !== id); reindex(room); broadcastLobby(room); });
   socket.on('setMode', ({ mode, mod } = {}) => {
-    const room = rooms[socket.data.room]; if (!room || room.host !== socket.id || room.started) return;
-    applyMode(room, mode, mod); for (const p of room.players) p.ready = false; broadcastLobby(room);
+    const room = rooms[socket.data.room]; if (!room || room.host !== socket.id || room.started || room.quick) return;
+    applyMode(room, mode, mod); for (const p of humans(room)) p.ready = false; broadcastLobby(room);
   });
   socket.on('setReady', ({ ready } = {}) => {
     const room = rooms[socket.data.room]; if (!room || room.started) return;
@@ -244,7 +270,7 @@ io.on('connection', (socket) => {
     p.id = socket.id; p.connected = true; p.left = false;
     socket.data.room = room.code; socket.data.index = p.index; socket.data.debug = false; socket.join(room.code);
     if (room.pauseReqs) { room.pauseReqs.delete(socket.id); recomputePause(room); }
-    room.leavePauseUntil = null; delete room.lastGrid[p.index];
+    room.leavePauseUntil = null; delete room.lastGrid[p.index]; clearTimeout(room.grave); if (!room.loop) runLoop(room);
     socket.emit('joined', { code: room.code, index: p.index, color: p.color, host: room.host === socket.id, rejoinKey: p.rejoinKey });
     socket.emit('gameStarted', startPayload(room));
     broadcastLobby(room);
@@ -262,4 +288,4 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 db.init().catch(e => console.error('db init', e));
-server.listen(PORT, () => console.log('Чотири Імперії 10.0 — сервер на порту ' + PORT));
+server.listen(PORT, () => console.log('Чотири Імперії 10.1 — сервер на порту ' + PORT));

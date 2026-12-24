@@ -1,12 +1,12 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 10.0 — клієнт (логіка, інтерфейс, мережа)
+//  ЧОТИРИ ІМПЕРІЇ 10.1 — клієнт (логіка, інтерфейс, мережа)
 //  Рендер світу (біоми, туман, мінімапа) — у render.js
 // ============================================================
-const GAME_VERSION = '10.0';
+const GAME_VERSION = '10.1';
 const socket = io();
 const me = { index: -1, color: null, host: false, id: null, debug: false };
 let gameKind = 'multi', roomPublic = true, roomsTimer = null, quickPending = false, quickTimer = null;
-function quickMatch(mode) { quickMode = mode || quickMode; quickPending = true; banner2('🔎 Шукаємо суперників…'); socket.emit('listRooms'); clearTimeout(quickTimer); quickTimer = setTimeout(() => { if (quickPending) { quickPending = false; socket.emit('createRoom', { name: profile ? profile.nickname : 'Гість', isPublic: true, mode: quickMode }); } }, 3000); }
+function quickMatch(mode) { quickMode = mode || quickMode; quickPending = true; banner2('🔎 Шукаємо суперників…'); socket.emit('listRooms'); clearTimeout(quickTimer); quickTimer = setTimeout(() => { if (quickPending) { quickPending = false; socket.emit('createRoom', { name: profile ? profile.nickname : 'Гість', isPublic: true, quick: true, mode: quickMode }); } }, 3000); }
 let quickMode = 'classic';
 let activeGame = null, pendingRejoin = null, chatMsgs = [];
 try { activeGame = JSON.parse(localStorage.getItem('fe_active') || 'null'); } catch (e) {}
@@ -326,7 +326,7 @@ window.addEventListener('DOMContentLoaded', () => {
       quickPending = false; clearTimeout(quickTimer);
       const r = (list || []).filter(r => (r.mode || 'classic') === quickMode && !r.started && r.players > 0 && r.players < r.max).sort((a, b) => b.players - a.players)[0];
       const name = profile ? profile.nickname : 'Гість';
-      if (r) socket.emit('joinRoom', { code: r.code, name }); else socket.emit('createRoom', { name, isPublic: true, mode: quickMode });
+      if (r) socket.emit('joinRoom', { code: r.code, name }); else socket.emit('createRoom', { name, isPublic: true, quick: true, mode: quickMode });
       return;
     }
     renderRooms(list);
@@ -376,23 +376,26 @@ let ping = 0, pingTimer = null;
 socket.on('pongCheck', (ts) => { ping = Date.now() - ts; });
 function startPing() { if (pingTimer) return; const send = () => socket.emit('pingCheck', Date.now()); send(); pingTimer = setInterval(send, 2000); }
 function fmtTime(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+const BOT_LV = { easy: 'легкий', normal: 'звичайний', hard: 'складний' };
 socket.on('lobby', d => {
   me.host = (d.host === socket.id); el.roomCode.textContent = d.code; el.playerList.innerHTML = '';
   let myReady = false, readyN = 0;
   d.players.forEach(p => {
     if (p.ready) readyN++;
-    if (p.id === socket.id) myReady = !!p.ready;
+    if (p.id === socket.id) { myReady = !!p.ready; if (!me.debug) { me.index = p.index; me.color = p.color; } }
     const li = document.createElement('li');
+    if (p.bot) { li.innerHTML = `<span class="dot ${p.color}"></span><b class="nmr" data-raw>${esc(p.name)}</b><button class="botlv ${p.bot}" title="Змінити рівень бота"${me.host ? '' : ' disabled'}>${BOT_LV[p.bot]}</button>` + (me.host ? '<button class="botx" aria-label="Прибрати бота">✕</button>' : ''); if (me.host) { li.querySelector('.botlv').onclick = () => socket.emit('botLevel', { id: p.id }); li.querySelector('.botx').onclick = () => socket.emit('kickBot', { id: p.id }); } el.playerList.appendChild(li); return; }
     const rdy = p.ready ? '<span class="badge rdy">✓ готовий</span>' : (p.connected ? '' : '<span class="badge">офлайн</span>');
     li.innerHTML = `<span class="dot ${p.color}"></span><b class="nmr"${/^(Гравець|Гість|Імперія|Тренувальна)/.test(p.name) ? '' : ' data-raw'}>${esc(p.name)}</b>` + (p.id === d.host ? '<span class="badge">господар</span>' : '') + rdy + (p.userId ? '<span class="vprof">›</span>' : '');
     if (p.userId) { li.classList.add('clickable'); li.onclick = () => socket.emit('getProfile', { id: p.userId }); }
     el.playerList.appendChild(li);
   });
+  { const b = document.getElementById('addBotBtn'), solo = d.players.filter(p => !p.bot).length < 2 && d.players.some(p => p.bot); b.classList.toggle('hidden', !!me.debug || !me.host || d.players.length >= 4); b.onclick = () => { sfx('select'); socket.emit('addBot'); }; const n = document.getElementById('botNote'); n.classList.toggle('hidden', !solo); }
   renderLobbyMode(d);
   const enough = d.players.length >= 2;
   el.startBtn.style.display = 'block'; el.startBtn.disabled = false;
   if (me.debug) { el.startBtn.textContent = '▶ Почати гру (тест)'; el.startBtn.classList.remove('ghost'); el.lobbyHint.textContent = 'Пісочниця: усі 4 імперії — твої, перемикайся кнопкою зверху'; }
-  else { el.startBtn.textContent = myReady ? 'Скасувати готовність' : 'Готово'; el.startBtn.classList.toggle('ghost', myReady); el.lobbyHint.textContent = `Готові: ${readyN}/${d.players.length}` + (enough ? ' — гра почнеться, коли всі натиснуть «Готово»' : ' · 🔎 чекаємо суперника. Надішли код другові кнопкою «Поділитися» — або дочекайся гравця зі «Швидкої гри».'); }
+  else { el.startBtn.textContent = myReady ? 'Скасувати готовність' : 'Готово'; el.startBtn.classList.toggle('ghost', myReady); el.lobbyHint.textContent = `Готові: ${readyN}/${d.players.length}` + (enough ? ' — гра почнеться, коли всі натиснуть «Готово»' : ' · 🔎 чекаємо суперника. Надішли код другові або додай бота.'); }
 });
 socket.on('errorMsg', m => { if (/завершив|повернут/i.test(m || '')) { activeGame = null; persistActive(); } alert(m); });
 socket.on('gameStarted', d => { W = d.W; H = d.H; setGameMode(d); biomes = d.biomes; terr = d.terr ? Uint8Array.from(d.terr) : null; WT = d.wt || WT; computeNobuild(); gridArr = new Array(W * H).fill(-2); seen = new Uint8Array(W * H); mem = new Int8Array(W * H).fill(-1); lastNote = 0; endMusic = null; corpses.length = 0; for (const k in renderB) delete renderB[k]; spWarm(d); warIdx = Math.floor(Math.random() * 3); tutorialStop(); initWorldRender(); gameKind = d.tutorial ? 'tutorial' : (me.debug ? 'test' : 'multi'); if (gameKind === 'multi' && pendingRejoin) { activeGame = pendingRejoin; persistActive(); } show('game'); resize(); ensurePeaceEl(); ensurePanels(); ensureHudExtras(); startPing(); if (me.debug) createDbgBar(); if (d.tutorial) { tutorialStart(); } else if (startText()) { banner(startText()); bannerTimer && clearTimeout(bannerTimer); bannerTimer = setTimeout(hideBanner, 6000); } else banner('🕊 Півтори хвилини миру: будуйся й наймай. Військо й розвідник рушать після нього'); if (!window._drawStarted) { window._drawStarted = true; requestAnimationFrame(draw); } });

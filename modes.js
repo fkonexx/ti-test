@@ -42,7 +42,8 @@ window.addEventListener('DOMContentLoaded', () => {
 // у кімнаті: господар обирає режим і особливість, решта бачить
 let lobbyModeSig = '';
 function renderLobbyMode(d) {
-  const c = document.getElementById('cfgToggles'); if (!c) return; const own = d.host === socket.id, sig = [d.mode, d.mod, d.modPick, own].join('|'); if (c.firstChild && sig === lobbyModeSig) return; lobbyModeSig = sig;
+  const c = document.getElementById('cfgToggles'); if (!c) return; const own = d.host === socket.id && !d.quick, sig = [d.mode, d.mod, d.modPick, own, d.quick].join('|'); if (c.firstChild && sig === lobbyModeSig) return; lobbyModeSig = sig;
+  if (d.quick) { c.innerHTML = `<div class="cardttl">Режим</div><div class="modcard"><span class="mi">${d.mode === 'tree' ? '🌳' : d.mode === 'valley' ? '❓' : '⚔'}</span><div><b>${MODE_INFO[d.mode][0]}</b><small>${d.mode === 'valley' ? 'Яка саме особливість — дізнаєшся на старті' : MODE_INFO[d.mode][1]}</small></div></div>`; return; }
   const M = MOD_INFO[d.mod]; let h = `<div class="cardttl">Режим</div><div class="mseg">` + Object.entries(MODE_INFO).map(([k, [n]]) => `<button class="${d.mode === k ? 'on' : ''}" data-mode="${k}" aria-pressed="${d.mode === k}"${own ? '' : ' disabled'}>${n}</button>`).join('') + '</div>';
   if (d.mode === 'valley' && M) {
     h += `<div class="modcard"><span class="mi">${M[0]}</span><div><b>${M[1]}</b><small>${M[2]}</small></div>${own ? '<button class="btn second sm" data-re>🔄 Інша</button>' : ''}</div>`;
@@ -136,8 +137,8 @@ function drawTreeZone(now) {
 }
 let treeA = 1;
 function drawTree(now) {
-  const T = GM.tree, x = T.x * CELL + CELL / 2, y = T.y * CELL + CELL * 0.75; if (x + camX < -CELL * 4 || x + camX > innerWidth + CELL * 4 || y + camY < -CELL * 2 || y + camY > innerHeight + CELL * 6) return;
-  let hid = false; for (const id in renderU) { const u = renderU[id]; if (Math.abs(u.x - T.x) < 2.9 && u.y < T.y - 0.9 && u.y > T.y - 4.4) { hid = true; break; } } treeA += ((hid ? 0.42 : 1) - treeA) * 0.12;      // хтось за кроною — Дерево прозоріє
+  const T = GM.tree, x = T.x * CELL + CELL / 2, y = T.y * CELL + CELL * 1.75; if (x + camX < -CELL * 4 || x + camX > innerWidth + CELL * 4 || y + camY < -CELL * 2 || y + camY > innerHeight + CELL * 6) return;
+  let hid = false; for (const id in renderU) { const u = renderU[id]; if (Math.abs(u.x - T.x) < 2.3 && u.y < T.y + 0.2 && u.y > T.y - 2.4) { hid = true; break; } } treeA += ((hid ? 0.62 : 1) - treeA) * 0.12;      // хтось за кроною — Дерево прозоріє
   ctx.globalAlpha = treeA; if (!spDraw('ktree', 'any', 'idle', 0, now / 130, x, y, CELL / SP_BLD.ktree / SP.metaP)) { const im = treeImg || (treeImg = Object.assign(new Image(), { src: 'assets/knowledge_tree.webp?v=' + SPV })); if (im.complete && im.naturalWidth) ctx.drawImage(im, x - CELL * 2.3, y - CELL * 4.4, CELL * 4.6, CELL * 4.6 * im.naturalHeight / im.naturalWidth); } ctx.globalAlpha = 1;
 }
 let treeImg = null;

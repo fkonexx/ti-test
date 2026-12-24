@@ -803,3 +803,8 @@ button.chip{pointer-events:auto;touch-action:manipulation;}
 @media (prefers-reduced-motion:reduce){#alarmBtn{animation:none;}}
 .mselect{width:100%;min-height:44px;margin-top:8px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line2);background:#0c1220;color:var(--text);font:inherit;font-size:16px;}
 @media (max-width:520px) and (orientation:portrait){#ctxbar.units{flex-wrap:wrap;gap:4px;} #ctxbar .ctxb.act{min-width:0;flex:1 1 0;padding:6px 2px;font-size:11px;}}
+
+/* 10.1: боти в кімнаті */
+#addBotBtn{width:100%;min-height:44px;margin:6px 0 0;}
+.botlv{margin-left:auto;white-space:nowrap;min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:#0c1220;color:var(--muted);font-weight:700;font-size:12.5px;font-family:inherit;} .botlv:not(:disabled){cursor:pointer;} .botlv.easy{color:#9fe08f;} .botlv.normal{color:#ffd77a;} .botlv.hard{color:#ff9a8f;}
+.botx{width:36px;height:36px;margin:0 -6px 0 0;flex:none;border:0;border-radius:9px;background:none;color:var(--muted);font-size:15px;cursor:pointer;}

@@ -453,7 +453,7 @@ B будувати, U найм, H розвідник, T гільдія, Q вмі
 Скасувати готовність|Not ready|Doch nicht bereit
 Готово|Ready|Bereit
 гра почнеться, коли всі натиснуть «Готово»|the game starts when everyone taps “Ready”|das Spiel beginnt, wenn alle auf „Bereit“ tippen
-чекаємо суперника. Надішли код другові кнопкою «Поділитися» — або дочекайся гравця зі «Швидкої гри».|waiting for an opponent. Send the code to a friend with “Share” or wait for someone from quick play.|warten auf einen Gegner. Schick den Code mit „Teilen“ an Freunde oder warte auf jemanden aus dem Schnellspiel.
+чекаємо суперника. Надішли код другові або додай бота.|waiting for an opponent. Send the code to a friend or add a bot.|warte auf einen Gegner. Schick einem Freund den Code oder füge einen Bot hinzu.
 Готові: {}/{}|Ready: {}/{}|Bereit: {}/{}
 Півтори хвилини миру: будуйся й наймай. Військо й розвідник рушать після нього|A minute and a half of peace: build and hire. The army and the scout can move afterwards|Anderthalb Minuten Frieden: Bau und wirb an. Danach können Heer und Späher los
 Оновлення…|Refreshing…|Wird aktualisiert…
@@ -959,4 +959,12 @@ iPhone: «Поділитися» → «На початковий екран», �
 Очки Дерева|Tree points|Baumpunkte
 стіни +30% HP і лікуються самі поза боєм|walls +30% HP and repair themselves out of combat|Mauern +30 % HP und reparieren sich außerhalb des Kampfes
 Штурм: тапни Дерево або ворожу споруду|Assault: tap the Tree or an enemy building|Sturm: Tippe auf den Baum oder ein feindliches Gebäude
+Додати бота|Add a bot|Bot hinzufügen
+легкий|easy|leicht
+звичайний|normal|normal
+складний|hard|schwer
+Змінити рівень бота|Change bot level|Bot-Stufe ändern
+Прибрати бота|Remove bot|Bot entfernen
+Якщо зайде гравець, він займе місце бота. Бій лише з ботами не йде в статистику.|If a player joins, they take a bot’s seat. Matches against bots only don’t count in your stats.|Kommt ein Spieler dazu, übernimmt er den Platz eines Bots. Kämpfe nur gegen Bots zählen nicht für die Statistik.
+Яка саме особливість — дізнаєшся на старті|You’ll find out which twist when the match starts|Welche Besonderheit es ist, erfährst du beim Start
 `;

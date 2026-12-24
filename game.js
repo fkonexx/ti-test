@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 10.0 — ігрова логіка (без мережі)
+//  ЧОТИРИ ІМПЕРІЇ 10.1 — ігрова логіка (без мережі)
 //  Випадкова долина серед гір, ріка Злата й три мости, гільдія з рівнями 1–20,
 //  дерево перків, Плац/Зодчівня/Застава/Хутір, монстри, дари ріки,
 //  квести, зима. Сервер лише передає команди й стан.
@@ -195,7 +195,7 @@ function distField(terr, src) {
   return D;
 }
 function genShape(md) {
-  const cx = W / 2 + rnd(-9, 9), cy = Math.round(H / 2 + rnd(-12, 12));
+  const cx = Math.round(W / 2 + rnd(-9, 9)) + 0.5, cy = Math.round(H / 2 + rnd(-12, 12));
   const slope = rnd(0.1, 0.75) * (Math.random() < 0.5 ? -1 : 1), a1 = rnd(3, 8), f1 = rnd(0.045, 0.08), p1 = rnd(0, 6.3), a2 = rnd(1, 2.6), f2 = rnd(0.12, 0.18), p2 = rnd(0, 6.3);
   const rx = (y) => { const dy = y - cy, ad = Math.abs(dy); let k = clamp((ad - 12) / 16, 0, 1); k = k * k * (3 - 2 * k); return clamp(cx + k * (slope * Math.sign(dy) * (ad - 12) + a1 * Math.sin(f1 * y + p1) + a2 * Math.sin(f2 * y + p2)), 14, W - 14); };
   const rd = (x, y) => Math.abs(x + 0.5 - rx(y)) / Math.sqrt(1 + Math.min(2, (rx(y + 1) - rx(y - 1)) ** 2 / 4));   // відстань до русла
@@ -253,7 +253,7 @@ function genShape(md) {
   const banks = [];
   for (let y = 5; y < H - 5; y++) { if (Math.abs(y - cy) < 13 || bridges.some(b => Math.abs(b.y - y) < 5)) continue; const sp = spans(y).filter(([a, b]) => rx(y) >= a - 2 && rx(y) <= b + 3); if (sp.length !== 1) continue; const [a, b] = sp[0]; if (at(a - 1, y) === 0 && at(b + 1, y) === 0) banks.push([{ x: a - 1, y }, { x: b + 1, y }]); }
   if (banks.length < 12) return null;
-  let M = { terr, side, bridges, banks, island: { x: Math.round(cx), y: cy } };
+  let M = { terr, side, bridges, banks, island: { x: Math.floor(cx), y: cy } };
   // половина карт — ріка «горизонтальна»: міняємо осі місцями
   if (Math.random() < 0.5) {
     const T = (arr, C) => { const o = new C(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[x * W + y] = arr[y * W + x]; return o; }; const f = p => ({ x: p.y, y: p.x });
@@ -515,7 +515,7 @@ function initGame(playerIdx, opts) {
     winner: null, t: 0, peace: opts.peace != null ? opts.peace : md === 'longpeace' ? 240 : PEACE_TIME, weather: 'clear', weatherTimer: 40, shots: [], fx: [], feed: [],
     wt: opts.winter || (mode === 'tree' ? { w: 1e9, b: 2e9, c: 3e9 } : md === 'earlywinter' ? { w: 720, b: 1020, c: 1320 } : WINTER), xpMul: opts.xpMul || (mode === 'tree' ? TREE.xp : 1), giftT: opts.tutorial ? 5 : 10, phase: 0, tutorial: !!opts.tutorial,
   };
-  if (mode === 'tree') { const { x, y } = s.island; s.tree = { x, y }; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const i = (y + dy) * W + x + dx; s.nobuild[i] = 1; if (dx * dx + dy * dy <= 2) s.terr[i] = 5; } }
+  if (mode === 'tree') { const { x, y } = s.island; s.tree = { x, y }; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const i = (y + dy) * W + x + dx; s.nobuild[i] = 1; if (dx * dx + (dy - 1) * (dy - 1) <= 2) s.terr[i] = 5; } }
   playerIdx.forEach((pi, i) => {
     const p = newPlayer(pi); p.mode = mode; p.mod = md; if (opts.bots && opts.bots.includes(pi)) p.bot = true; s.players.push(p);
     const gx = spawns[i].cx, gy = spawns[i].cy;
@@ -1316,5 +1316,5 @@ function info() {
 module.exports = {
   info,
   W, H, COLORS, TICK_MS, DT, PEACE_TIME, WINTER, UNIT, BUILD, PERKS, BRANCHES, TIERS, CAMP, MOB, MODES, MODS, TREE,
-  initGame, step, command, visibleCells, los, nearestLand, buildMap, distField, isBlocked, serialize, gridFor, buildStats, chooseWinner, checkDiscovery, playerOf, addXP, routeStep, sideAt,
+  initGame, step, command, visibleCells, los, nearestLand, buildMap, distField, isBlocked, serialize, gridFor, buildStats, chooseWinner, storageCap, buildPlacement, buildRadius, buildCost, unitCost, upgradeCost, canPay, pickTier, armyCap, armyCount, typeCount, countType, guildProtected, UPG_MAX, BIOME_MULT, checkDiscovery, playerOf, addXP, routeStep, sideAt,
 };
