@@ -19,7 +19,7 @@ function verifyToken(token) {
   return Number.isFinite(n) ? n : null;
 }
 
-const STAT_KEYS = ['games', 'wins', 'losses', 'kills', 'made', 'built', 'razed', 'gathered', 'best_guild'];
+const STAT_KEYS = ['games', 'wins', 'losses', 'draws', 'kills', 'made', 'built', 'razed', 'gathered', 'best_guild'];
 
 // ================= PostgreSQL backend =================
 let pool = null;
@@ -36,6 +36,7 @@ async function pgInit() {
     razed INT DEFAULT 0, gathered BIGINT DEFAULT 0, best_guild INT DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT now()
   )`);
+  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS draws INT DEFAULT 0');   // 9.6: нічиї
   await pool.query(`CREATE TABLE IF NOT EXISTS matches (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES users(id) ON DELETE CASCADE,
@@ -55,8 +56,8 @@ const pgApi = {
   async setNickname(id, nick) { await pool.query('UPDATE users SET nickname=$1 WHERE id=$2', [nick, id]); },
   async addStats(id, s) {
     await pool.query(`UPDATE users SET games=games+$1, wins=wins+$2, losses=losses+$3, kills=kills+$4,
-      made=made+$5, built=built+$6, razed=razed+$7, gathered=gathered+$8, best_guild=GREATEST(best_guild,$9) WHERE id=$10`,
-      [s.games || 0, s.wins || 0, s.losses || 0, s.kills || 0, s.made || 0, s.built || 0, s.razed || 0, s.gathered || 0, s.best_guild || 0, id]);
+      made=made+$5, built=built+$6, razed=razed+$7, gathered=gathered+$8, best_guild=GREATEST(best_guild,$9), draws=draws+$11 WHERE id=$10`,
+      [s.games || 0, s.wins || 0, s.losses || 0, s.kills || 0, s.made || 0, s.built || 0, s.razed || 0, s.gathered || 0, s.best_guild || 0, id, s.draws || 0]);
   },
   async addMatch(id, m) { await pool.query('INSERT INTO matches(user_id,result,duration,players,kills,color) VALUES($1,$2,$3,$4,$5,$6)', [id, m.result, m.duration, m.players, m.kills, m.color]); },
   async getMatches(id, limit) { const r = await pool.query('SELECT result,duration,players,kills,color,at FROM matches WHERE user_id=$1 ORDER BY id DESC LIMIT $2', [id, limit]); return r.rows; },
@@ -69,7 +70,7 @@ const mem = { users: [], matches: [], seq: 1 };
 const memApi = {
   async createUser(username, hash, nickname) {
     if (mem.users.some(u => u.username.toLowerCase() === username.toLowerCase())) { const e = new Error('DUP'); e.dup = true; throw e; }
-    const u = { id: mem.seq++, username, password_hash: hash, nickname, games: 0, wins: 0, losses: 0, kills: 0, made: 0, built: 0, razed: 0, gathered: 0, best_guild: 0, created_at: new Date() };
+    const u = { id: mem.seq++, username, password_hash: hash, nickname, games: 0, wins: 0, losses: 0, draws: 0, kills: 0, made: 0, built: 0, razed: 0, gathered: 0, best_guild: 0, created_at: new Date() };
     mem.users.push(u); return u;
   },
   async getByUsername(u) { return mem.users.find(x => x.username.toLowerCase() === u.toLowerCase()) || null; },
@@ -90,7 +91,7 @@ async function init() {
 
 function publicProfile(u) {
   if (!u) return null;
-  return { id: u.id, username: u.username, nickname: u.nickname, games: u.games, wins: u.wins, losses: u.losses, kills: u.kills, made: u.made, built: u.built, razed: u.razed, gathered: Number(u.gathered) || 0, bestGuild: u.best_guild };
+  return { id: u.id, username: u.username, nickname: u.nickname, games: u.games, wins: u.wins, losses: u.losses, draws: u.draws || 0, kills: u.kills, made: u.made, built: u.built, razed: u.razed, gathered: Number(u.gathered) || 0, bestGuild: u.best_guild };
 }
 
 module.exports = { init, signToken, verifyToken, publicProfile, hasDB: () => api === pgApi, api: () => api };

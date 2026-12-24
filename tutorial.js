@@ -19,6 +19,8 @@ function tSpot(kind) {
 const tBuild = k => buildMode === k ? tSpot(k) : tOpen(el.buildMenu) ? `#buildMenu [data-b="${k}"]` : '#buildBtn';
 const tHire = k => tOpen(el.unitMenu) ? `#unitMenu [data-u="${k}"]` : '#armyBtn';
 const tUpg = (w, b) => tOpen(upgPanel) && upgWhat === w ? '[data-up]' : tCell(tMine(b));
+// на телефоні панель гільдії має вкладки: спершу показуємо потрібну
+const tTab = k => { const b = el.techPanel.querySelector('.gtabs'); return b && b.offsetParent && el.techPanel.dataset.tab !== k ? `.gtabs [data-gt="${k}"]` : null; };
 const tMove = (sel0, to) => sel.units.size && !sel.scout ? to : sel0;
 
 const TUT = [
@@ -34,8 +36,8 @@ const TUT = [
   { t: 'Група', d: 'Кнопка з плюсом запам’ятає обраних як групу 1.', go: () => sel.units.size && !sel.scout ? '.sq.add' : '.sq.all', ok: () => groups[1].size > 0 },
   { t: 'Перший бій', d: 'Тапни біля вовків. Воїни дійдуть і поб’ються самі.', go: () => tMove('.sq.all', st.me.hint && st.me.hint.w), ok: () => st.me.camps >= 1 },
   { t: 'Розвідник', d: 'Він швидкий і далеко бачить. Обери його й тапни дар на березі ріки.', go: () => sel.scout ? st.me.hint && st.me.hint.g : '#scoutBtn', ok: () => st.me.giftsTaken >= 1 },
-  { t: 'Слава й перки', d: 'Бої, дари й завдання дають славу. На парних рівнях обираєш один перк із чотирьох.', on: () => { closePanels(); tSend('lvl', 2); }, go: () => tOpen(el.techPanel) ? '.perk' : '#guildChip', ok: () => st.me.picks.length >= 1 },
-  { t: 'Завдання', d: 'Кожні 4 хвилини всім гравцям пропонують ті самі три. Обери одне.', go: () => tOpen(el.techPanel) ? '.qcards .quest' : '#techBtn', ok: () => st.me.quests.active || st.me.quests.done },
+  { t: 'Слава й перки', d: 'Бої, дари й завдання дають славу. На парних рівнях обираєш один перк із чотирьох.', on: () => { closePanels(); tSend('lvl', 2); }, go: () => tOpen(el.techPanel) ? tTab('perks') || '.perk' : '#guildChip', ok: () => st.me.picks.length >= 1 },
+  { t: 'Завдання', d: 'Кожні 4 хвилини всім гравцям пропонують ті самі три. Обери одне.', go: () => tOpen(el.techPanel) ? tTab('quests') || '.qcards .quest' : '#techBtn', ok: () => st.me.quests.active || st.me.quests.done },
   { t: 'Плац', d: 'Плац відкриває нових воїнів і посилює армію. Покращ його.', on: () => { closeMenus(); tSend('lvl', 3); tSend('grant'); }, go: () => tUpg('plac', 'drill'), ok: () => st.me.plac >= 2 },
   { t: 'Зодчівня', d: 'Зодчівня відкриває споруди й розширює землю для них. Підніми її до 3-го рівня.', on: () => { closePanels(); tSend('lvl', 5); tSend('grant'); }, go: () => tUpg('zod', 'craft'), ok: () => st.me.zod >= 3 },
   { t: 'Дозор', d: 'Його прокачує Застава. На 2-му рівні з’являються прапори.', on: () => { closePanels(); tSend('grant'); }, go: () => tUpg('dozor', 'outpost'), ok: () => st.me.dozor >= 2 },
@@ -45,7 +47,7 @@ const TUT = [
   { t: 'Ріка', d: 'Через неї ведуть лише три мости. На Золотій косі є золото, але її стереже Древній страж.', go: () => st.me.hint && st.me.hint.i },
   { t: 'Зима', d: 'Приходить на 20-й хвилині: видобуток падає, лікування немає. На 30-й Застави впадуть.', on: () => tSend('winter'), go: () => '#hudinfo' },
   { t: 'Майстерня', d: 'Без облоги споруди не зламати. Збудуй Майстерню.', on: () => { centerOnGuild(); tSend('grant'); }, go: () => tBuild('workshop'), ok: () => tMine('workshop') },
-  { t: 'Таран', d: 'Б’є споруди вдвічі сильніше, але беззахисний проти людей. Найми один.', on: () => tSend('grant'), go: () => st.units.some(u => u.o === me.index && u.t === 'ram') || (tMine('barracks') || {}).q ? tCell(tMine('barracks')) : tHire('ram'), ok: () => tArmy().some(u => u.t === 'ram') },
+  { t: 'Таран', d: 'Б’є споруди у 2,5 раза сильніше, але беззахисний проти людей. Найми один.', on: () => tSend('grant'), go: () => st.units.some(u => u.o === me.index && u.t === 'ram') || (tMine('barracks') || {}).q ? tCell(tMine('barracks')) : tHire('ram'), ok: () => tArmy().some(u => u.t === 'ram') },
   { t: 'Облога', d: 'Прийшло підкріплення. Обери всіх і веди до ворожої Застави.', on: () => { closeMenus(); tSend('army'); }, go: () => tMove('.sq.all', st.me.hint && st.me.hint.e), ok: () => st.me.hint && !st.me.hint.op },
   { t: 'Перемога', d: 'Застава впала. Знищ гільдію!', go: () => tMove('.sq.all', st.me.hint && st.me.hint.e), ok: () => false },
 ];

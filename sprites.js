@@ -5,7 +5,7 @@
 //  • Фарбування в колір команди йде смужками, по кілька мілісекунд за кадр, — без ривків.
 //  • Давно не потрібні атласи звільняють пам'ять.
 // ============================================================
-const SPV = 94;                                                      // номер у ?v= — щоб браузер не показував старі картинки з кешу
+const SPV = 100;                                                      // номер у ?v= — щоб браузер не показував старі картинки з кешу
 const SP = { meta: null, img: {}, tex: new Map(), work: [], used: 0, metaP: 50, budget: ((navigator.maxTouchPoints || 0) > 0 ? 26 : 90) * 1e6 };
 SP.s = (navigator.maxTouchPoints || 0) > 0 && Math.min(screen.width, screen.height) < 620 ? 0.75 : 1;   // телефон: атлас на чверть менший — пам'яті потрібно майже вдвічі менше, а на екрані різниці не видно
 const SP_TINT = { red: '#be1f27', blue: '#2b63d6', green: '#259a48', yellow: '#e3a514', neutral: '#a39d90' };
@@ -60,9 +60,9 @@ function spLen(key, anim) { const K = SP.meta && SP.meta.k[key]; return K && K.a
 
 // ---------- поведінка героїв ----------
 // скільки «світових» одиниць моделі припадає на клітинку: менше число — більший спрайт
-const SP_UNIT = { default: 1.45, commander: 1.35, troll: 1.3, guardian: 1.15, scout: 1.5, ram: 1.5, catapult: 1.55 };
-const SP_BLD = { default: 1.62, guild1: 1.5, guild2: 1.5, guild3: 1.5, outpost: 1.6, wall: 2, landmine: 1.8, flag: 1.5, tower: 1.55, cannon: 1.75, avanpost_neutral: 1.35, avanpost_own: 1.35, gift: 1.6 };
-const SP_HIT = { archer: 0.64, catapult: 0.32, mage: 0.55, priest: 0.4, assassin: 0.36, bandit: 0.56, troll: 0.64, guardian: 0.66, wolf: 0.5 };   // мить удару в анімації (0..1)
+const SP_UNIT = { default: 1.45, commander: 1.35, shield: 1.4, axeman: 1.4, crossbow: 1.42, troll: 1.3, guardian: 1.15, scout: 1.5, ram: 1.5, catapult: 1.55 };
+const SP_BLD = { default: 1.62, guild1: 1.5, guild2: 1.5, guild3: 1.5, outpost: 1.6, wall: 2, landmine: 1.8, flag: 1.5, tower: 1.55, cannon: 1.75, alchemist: 1.62, ktree: 1.02, avanpost_neutral: 1.35, avanpost_own: 1.35, gift: 1.6 };
+const SP_HIT = { archer: 0.64, crossbow: 0.56, shield: 0.6, axeman: 0.58, catapult: 0.32, mage: 0.55, priest: 0.4, assassin: 0.36, bandit: 0.56, troll: 0.64, guardian: 0.66, wolf: 0.5 };   // мить удару в анімації (0..1)
 const SP_STEP = { default: 0.95, scout: 1.7, assassin: 1.25, wolf: 1.1, ram: 0.9, catapult: 0.9 };                               // клітинок за один цикл ходи
 /** подія «вдарив»: r — запис героя; запам'ятовуємо темп, щоб замах закінчувався саме в наступний удар */
 function spHit(r, now) { if (r.hitAt && now - r.hitAt < 3500) r.gap = Math.max(350, now - r.hitAt); r.hitAt = now; }

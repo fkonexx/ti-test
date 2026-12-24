@@ -1,5 +1,5 @@
 // ============================================================
-//  ЧОТИРИ ІМПЕРІЇ 9.4 — ігрова логіка (без мережі)
+//  ЧОТИРИ ІМПЕРІЇ 10.0 — ігрова логіка (без мережі)
 //  Випадкова долина серед гір, ріка Злата й три мости, гільдія з рівнями 1–20,
 //  дерево перків, Плац/Зодчівня/Застава/Хутір, монстри, дари ріки,
 //  квести, зима. Сервер лише передає команди й стан.
@@ -19,13 +19,17 @@ const REPAIR_DELAY = 60, REPAIR_PER_SEC = 10 / 60;
 const SCOUT_RESPAWN = 120;
 const FLAG = { vision: 5, slots: 2, radius: 3 };
 const MINE = { arm: 5, trigger: 0.8, boom: 2.0, max: 15, spacing: 2, heavy: 130 };
-const MINE_LETHAL = new Set(['sword', 'archer', 'mage', 'spear', 'assassin', 'priest']);
-const ARMY_PER_BARRACKS = 7;
+const MINE_LETHAL = new Set(['sword', 'archer', 'mage', 'spear', 'assassin', 'priest', 'axeman', 'crossbow']);
+const ARMY_PER_BARRACKS = 7, ARMY_PER_BARRACKS_BIG = 11;
+const HOME = { hp: 0.8, dmg: 0.85 };          // власна армія в зоні будівництва своєї гільдії слабша — базу мають боронити споруди
+const HEAL_YARD = { r: 6, hp: 2, calm: 3 };    // перк «Цілющий двір»
 const BASE_RATE = 0.25;                 // ресурсу за секунду з однієї видобувної споруди
+const TREASURY = 0.3;                    // перк «Скарбниця»: золота за секунду
 const GOLD_RATE = 0.18;                 // золота за секунду з шахти на Золотій косі
 const FARMSTEAD_RATE = 0.25;            // Хутір: кожного ресурсу за секунду
 const CAP_BASE = 150, CAP_STORAGE = 100;
-const PASSIVE_XP = 1.5;
+const SPLASH_MAX = 3;
+const PASSIVE_XP = 2.4;
 const ABILITY_CD = 240;
 const QUEST_TIME = 240, QUEST_FIRST = 20;
 
@@ -40,6 +44,9 @@ const UNIT = {
   sword:     { hp: 85,  dmg: 10, range: 1.1, cd: 0.8,  speed: 2.6, aggro: 4.5, cost: { food: 6 }, build: 7, cls: 'std', plac: 1 },
   archer:    { hp: 55,  dmg: 9,  range: 5.5, cd: 1.0,  speed: 2.4, aggro: 7.0, cost: { food: 6 }, build: 8, cls: 'std', plac: 1 },
   spear:     { hp: 100, dmg: 11, range: 1.5, cd: 0.9,  speed: 2.5, aggro: 4.5, cost: { food: 8 }, build: 10, cls: 'std', plac: 2 },
+  shield:    { hp: 150, dmg: 5,  range: 1.1, cd: 0.9,  speed: 2.1, aggro: 4.0, cost: { food: 9 }, build: 11, cls: 'std', plac: 2, taunt: true },   // вежі й пушки стріляють спершу в нього
+  axeman:    { hp: 95,  dmg: 10, range: 1.2, cd: 0.9,  speed: 2.5, aggro: 4.5, cost: { food: 8 }, build: 9, cls: 'std', plac: 2, vs: { bld: 1.2 } },
+  crossbow:  { hp: 75,  dmg: 34, range: 6.5, cd: 2.2,  speed: 2.3, aggro: 7.5, cost: { food: 10, gold: 3 }, build: 13, cls: 'std', plac: 4, max: 7, vs: { elite: 1.1 } },
   mage:      { hp: 50,  dmg: 14, range: 5.0, cd: 1.3,  speed: 2.2, aggro: 6.5, cost: { food: 4, gold: 6 }, build: 10, splash: 1.8, splashPct: 0.6, cls: 'elite', plac: 3 },
   priest:    { hp: 60,  dmg: 0,  range: 0,   cd: 0,    speed: 2.5, aggro: 0,   cost: { food: 5, gold: 7 }, build: 14, support: true, heal: 6, healRange: 5.0, healCd: 1.5, cls: 'elite', plac: 3 },
   assassin:  { hp: 65,  dmg: 15, range: 1.0, cd: 0.65, speed: 3.8, aggro: 5.0, cost: { food: 4, gold: 6 }, build: 12, cls: 'elite', plac: 4 },
@@ -49,10 +56,10 @@ const UNIT = {
 };
 // множник шкоди між класами (хто б'є → кого)
 const CLS = {
-  std:   { std: 1.0,  elite: 0.85, siege: 1.25, bld: 0.35 },
-  elite: { std: 1.15, elite: 1.0,  siege: 1.0,  bld: 0.35 },
-  siege: { std: 0.4,  elite: 0.4,  siege: 0.5,  bld: 2.0 },
-  bld:   { std: 1.0,  elite: 0.8,  siege: 1.3,  bld: 0 },
+  std:   { std: 1.0,  elite: 0.85, siege: 1.25, bld: 0.7 },
+  elite: { std: 1.15, elite: 1.0,  siege: 1.0,  bld: 0.85 },
+  siege: { std: 0.4,  elite: 0.4,  siege: 0.5,  bld: 2.5 },
+  bld:   { std: 1.3,  elite: 1.0,  siege: 1.3,  bld: 0 },
 };
 
 // ---- споруди ----
@@ -73,10 +80,11 @@ const BUILD = {
   workshop:  { hp: 350, cost: { wood: 16, stone: 20, gold: 12 }, zod: 3, max: 1 },
   cannon:    { hp: 450, cost: { wood: 14, stone: 24, gold: 14 }, range: 7.0, dmg: 28, cd: 2.2, splash: 1.6, splashPct: 0.6, zod: 4 },
   landmine:  { hp: 30, cost: { wood: 2, stone: 7, gold: 4 }, zod: 5, isMine: true },
+  alchemist: { hp: 320, cost: { wood: 50, stone: 50, gold: 30 }, zod: 3, max: 1 },
   flag:      { hp: 180, cost: { wood: 20, stone: 20, gold: 50 } },
 };
-const RAZE_XP = { guild: 0, outpost: 300, farmstead: 40, drill: 60, craft: 60, barracks: 40, tower: 40, cannon: 60, workshop: 60, market: 40, storage: 30, flag: 40, wall: 5, landmine: 5, farm: 20, lumber: 20, mine: 20 };
-const KILL_XP = { std: 5, elite: 10, siege: 15 };
+const RAZE_XP = { guild: 0, outpost: 480, farmstead: 65, drill: 95, craft: 95, barracks: 65, tower: 65, cannon: 95, workshop: 95, market: 65, alchemist: 95, storage: 50, flag: 65, wall: 8, landmine: 8, farm: 32, lumber: 32, mine: 32 };
+const KILL_XP = { std: 8, elite: 16, siege: 24 };
 
 // ---- біоми: 0 скелі · 1 рівнина · 2 ліс · 3 прадавній ліс · 4 чорнозем · 5 багата руда · 6 золота жила ----
 const BIOME_MULT = [
@@ -87,11 +95,12 @@ const BIOME_MULT = [
 // ---- перки: 4 гілки × 10 віх: рівні 2–8, 10 — активне вміння, 12 — вершина, 14–20 — легендарні ----
 const BRANCHES = ['war', 'eng', 'def', 'eco'];
 const PERKS = {
-  war: ['steel', 'march', 'veterans', 'druzhyna', 'warcry', 'legion', 'blades', 'medics', 'bloodlust', 'champions'],
-  eng: ['carpenters', 'siegeschool', 'heavyshot', 'fieldshop', 'rockfall', 'siegemasters', 'axles', 'longrange', 'overclock', 'wreckers'],
-  def: ['masonry', 'watch', 'militia', 'unbreakable', 'bulwark', 'ancestors', 'bogs', 'beacons', 'stoneskin', 'laststand'],
+  war: ['steel', 'march', 'veterans', 'druzhyna', 'warcry', 'tempo', 'blades', 'tempered', 'bloodlust', 'bighost'],
+  eng: ['embrasures', 'carpenters', 'heavyshot', 'healyard', 'rockfall', 'siegemasters', 'axles', 'longrange', 'overclock', 'wreckers'],
+  def: ['masonry', 'watch', 'militia', 'stronghold', 'bulwark', 'sappers', 'gunners', 'beacons', 'stoneskin', 'greatwall'],
   eco: ['fertile', 'granaries', 'hunters', 'tradehouse', 'mercenaries', 'goldenage', 'harvest', 'levy', 'treasury', 'winterstock'],
 };
+const MERCS = ['sword', 'sword', 'sword', 'sword', 'sword', 'sword', 'archer', 'archer', 'archer', 'archer', 'priest'];   // «Найманці»: на 120 с
 const ABILITIES = new Set(['warcry', 'rockfall', 'bulwark', 'mercenaries']);
 
 // ---- монстри ----
@@ -102,12 +111,25 @@ const MOB = {
   guardian: { hp: 1600, dmg: 32, cd: 1.6, range: 2.2, speed: 1.6, aggro: 5.0, splash: 1.5 },
 };
 const CAMP = {
-  wolves:   { mob: 'wolf', n: 3, xp: 40, res: { food: 12 }, respawn: 120 },
-  bandits:  { mob: 'bandit', n: 3, xp: 100, res: { gold: 15 }, respawn: 240 },
-  troll:    { mob: 'troll', n: 1, xp: 150, res: { wood: 15, stone: 15 }, respawn: 360 },
-  guardian: { mob: 'guardian', n: 1, xp: 250, res: { gold: 20 }, respawn: 480 },
+  wolves:   { mob: 'wolf', n: 3, xp: 65, res: { food: 12 }, respawn: 120 },
+  bandits:  { mob: 'bandit', n: 3, xp: 160, res: { gold: 15 }, respawn: 240 },
+  troll:    { mob: 'troll', n: 1, xp: 240, res: { wood: 15, stone: 15 }, respawn: 360 },
+  guardian: { mob: 'guardian', n: 1, xp: 400, res: { gold: 20 }, respawn: 480 },
 };
 const LEASH = 6;
+
+// ---- 10.0: алхімія — одне зілля одразу на всю армію ----
+const POTION = { cost: { food: 15, gold: 10 }, time: 120, rest: 60, life: 2, fury: 0.2, stone: 0.2, wind: 0.2 };
+const POTIONS = ['life', 'fury', 'stone', 'wind'];
+const TROPHY = 0.3, TROPHY_BASE = { outpost: { wood: 20, stone: 20, gold: 12 }, farmstead: { wood: 8, food: 12 }, drill: { wood: 10, stone: 10 }, craft: { wood: 10, stone: 10 } };   // частка ціни знищеної споруди
+const STORM = { stage: 110, near: 4.8, wait: 45, next: 14 };        // Штурм: збір за 11 клітинок шляху, найдовше очікування, пошук наступної цілі
+
+// ---- 10.0: режими ----
+const TREE = { time: 900, r: 6, cap: 20, pts: { std: 10, elite: 13, siege: 15 }, gold: 0.5, xp: 1.5 };
+const MODES = ['classic', 'valley', 'tree'];
+const MODS = ['forest', 'earlywinter', 'wild', 'goldrush', 'longnight', 'bigwater', 'richriver', 'longpeace', 'fertile', 'siegeage', 'strongwalls', 'fog', 'midas'];
+function mod(s, k) { return s.mod === k; }
+function potion(s, p, k) { return !!p && p.potion === k && s.t < p.potionUntil; }
 
 // ---- квести ----
 const QUESTS = {
@@ -142,7 +164,7 @@ function rnd(a, b) { return a + Math.random() * (b - a); }
 function playerOf(s, i) { if (i == null || i < 0) return null; const pm = s._pm || (s._pm = []); const c = pm[i]; if (c && c.index === i) return c; const p = s.players.find(q => q.index === i); pm[i] = p; return p; }
 function has(p, id) { return !!(p && p.perks[id]); }
 function winterPhase(s) { const w = s.wt; return s.t >= w.c ? 3 : s.t >= w.b ? 2 : s.t >= w.w ? 1 : 0; }
-function isNight(s) { return (s.t % DAY_CYCLE) >= DAY_LEN; }
+function isNight(s) { return (s.t % (s.cycle || DAY_CYCLE)) >= DAY_LEN; }
 
 // ============================================================
 //  карта 9.1: долина неправильної форми серед гір.
@@ -151,7 +173,7 @@ function isNight(s) { return (s.t % DAY_CYCLE) >= DAY_LEN; }
 //  terr: 0 суша · 1 вода · 2 міст · 3 острів · 4 гори
 // ============================================================
 const INF = 1e9;
-function passT(t) { return t !== 1 && t !== 4; }
+function passT(t) { return t !== 1 && t !== 4 && t !== 5; }                   // 5 — стовбур Дерева знань
 // відстані по прохідних клітинках до будь-якого з джерел (кроки 10/14, без зрізання кутів)
 const NB = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
 function distField(terr, src) {
@@ -172,7 +194,7 @@ function distField(terr, src) {
   }
   return D;
 }
-function genShape() {
+function genShape(md) {
   const cx = W / 2 + rnd(-9, 9), cy = Math.round(H / 2 + rnd(-12, 12));
   const slope = rnd(0.1, 0.75) * (Math.random() < 0.5 ? -1 : 1), a1 = rnd(3, 8), f1 = rnd(0.045, 0.08), p1 = rnd(0, 6.3), a2 = rnd(1, 2.6), f2 = rnd(0.12, 0.18), p2 = rnd(0, 6.3);
   const rx = (y) => { const dy = y - cy, ad = Math.abs(dy); let k = clamp((ad - 12) / 16, 0, 1); k = k * k * (3 - 2 * k); return clamp(cx + k * (slope * Math.sign(dy) * (ad - 12) + a1 * Math.sin(f1 * y + p1) + a2 * Math.sin(f2 * y + p2)), 14, W - 14); };
@@ -208,6 +230,7 @@ function genShape() {
     const cand = []; for (let d = 24; d <= 44; d++) { const by = cy + sgn * d; if (by > 8 && by < H - 9 && open(by)) cand.push(by); }
     if (!cand.length) return null; mk(cand[(Math.random() * cand.length) | 0], false);
   }
+  if (md === 'bigwater') { for (const b of bridges) if (!b.main) for (let y = b.y - 1; y <= b.y + 1; y++) for (let x = b.a.x; x <= b.b.x; x++) if (terr[y * W + x] === 2) terr[y * W + x] = 1; for (let i = bridges.length - 1; i >= 0; i--) if (!bridges[i].main) bridges.splice(i, 1); }   // «Велика вода»
   // ---- хребти та озерця всередині долини ----
   const far = (x, y, d) => rd(x, y) > d && Math.hypot(x - cx, y - cy) > 16 && bridges.every(b => Math.hypot(b.x - x, b.y - y) > 13);
   const ridges = 8 + (Math.random() * 4 | 0);
@@ -262,7 +285,7 @@ function pickSpawns(M, n) {
   }
   return null;
 }
-function buildMap(n) { for (let k = 0; k < 400; k++) { const M = genShape(); if (!M) continue; const sp = pickSpawns(M, n); if (sp) { M.spawns = sp; return M; } } throw new Error('карту не згенеровано'); }
+function buildMap(n, md) { for (let k = 0; k < 400; k++) { const M = genShape(md); if (!M) continue; const sp = pickSpawns(M, n); if (sp) { M.spawns = sp; return M; } } throw new Error('карту не згенеровано'); }
 
 function terrAt(s, x, y) { const c = Math.round(x), r = Math.round(y); if (c < 0 || c >= W || r < 0 || r >= H) return 4; return s.terr[r * W + c]; }
 function isBlocked(s, x, y) { return !passT(terrAt(s, x, y)); }                 // вода або гори
@@ -309,7 +332,7 @@ function routeCached(s, u, dx, dy) {
 
 // ---- біоми суші: великі ділянки + рідкісні плями; золото — лише на Золотій косі ----
 function blob(g, terr, cx, cy, r, biome) { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const c = cx + dx, rw = cy + dy; if (c >= 0 && c < W && rw >= 0 && rw < H && terr[rw * W + c] === 0) g[rw * W + c] = biome; } }
-function generateBiomes(spawns, terr) {
+function generateBiomes(spawns, terr, md, side) {
   const g = new Array(W * H); const seeds = [], ph = Math.random() * 6.3;      // ph — хвилі, щоб межі біомів не були прямими
   for (let i = 0; i < 40; i++) seeds.push({ x: Math.random() * W, y: Math.random() * H, b: i % 3 });
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { let best = 1e9, b = 1; const wx = c + 3.4 * Math.sin(r * 0.19 + ph) + 1.6 * Math.sin(r * 0.47 + ph * 2), wy = r + 3.4 * Math.sin(c * 0.21 + ph * 3) + 1.6 * Math.sin(c * 0.43 + ph); for (const s of seeds) { const d = (s.x - wx) ** 2 + (s.y - wy) ** 2; if (d < best) { best = d; b = s.b; } } g[r * W + c] = b; }
@@ -319,6 +342,7 @@ function generateBiomes(spawns, terr) {
   const place = (biome, count, rad) => { let made = 0, guard = 0; while (made < count && guard++ < 900) { const x = 8 + Math.floor(Math.random() * (W - 16)), y = 8 + Math.floor(Math.random() * (H - 16)); if (land(x, y, 2) && spawns.every(s => dist(s.cx, s.cy, x, y) > 20)) { blob(g, terr, x, y, rad, biome); made++; } } };
   place(3, 4, 2); place(4, 4, 2); place(5, 4, 2);
   for (let i = 0; i < W * H; i++) if (terr[i] === 3) g[i] = 6;
+  if (md === 'goldrush') for (const sd of [0, 1]) { let made = 0; for (let k = 0; k < 4000 && made < 3; k++) { const x = 8 + ((Math.random() * (W - 16)) | 0), y = 8 + ((Math.random() * (H - 16)) | 0); if (side[y * W + x] === sd && land(x, y, 2) && spawns.every(q => dist(q.cx, q.cy, x, y) > 16)) { blob(g, terr, x, y, 2, 6); made++; } } }
   return g;
 }
 
@@ -332,7 +356,7 @@ function newPlayer(index) {
     res: { wood: 40, stone: 40, food: 30, gold: 15 },
     lvl: 1, xp: 0, perks: {}, picks: [], plac: 1, zod: 1, dozor: 1,
     ability: null, abilityCd: 0, warcryUntil: 0, bulwarkUntil: 0, militiaCd: 0, goldBuffUntil: 0,
-    flagsOwned: 0, scoutRespawn: 0, marketCd: 0, found: [], posts: {}, home: null,
+    flagsOwned: 0, potion: null, potionUntil: 0, brewCd: 0, auto: null, rally: null, storm: null, scoutAuto: false, alarm: null, score: 0, inZone: 0, scoutRespawn: 0, marketCd: 0, found: [], posts: {}, home: null,
     quests: { cards: [], active: null, next: QUEST_TIME, k: -1, done: false }, qc: { kills: 0, razed: 0, camps: 0, trolls: 0, gifts: 0, islandT: 0, flagsX: 0, found: 0, built: 0, made: 0, gathered: 0, upgrades: 0 },
     notes: [], noteId: 0, giftsTaken: 0, campsCleared: 0, stats: newStats(),
   };
@@ -341,7 +365,7 @@ function note(p, text, kind) { p.notes.push({ i: ++p.noteId, t: text, k: kind ||
 function xpNeed(L) { return L < PEAK ? 100 * L : 700; }
 function lvlHpMult(L) { return 1 + 0.05 * (Math.min(L, PEAK) - 1) + 0.03 * Math.max(0, L - PEAK); }
 function lvlProdMult(L) { return 1 + 0.04 * (Math.min(L, PEAK) - 1) + 0.02 * Math.max(0, L - PEAK); }
-function storageCap(s, p) { let n = 0; for (const b of s.buildings) if (b.owner === p.index && b.type === 'storage' && b.hp > 0) n++; return Math.round((CAP_BASE + CAP_STORAGE * n) * (has(p, 'granaries') ? 1.5 : 1)); }
+function storageCap(s, p) { let n = 0; for (const b of s.buildings) if (b.owner === p.index && b.type === 'storage' && b.hp > 0) n++; return Math.round((CAP_BASE + CAP_STORAGE * n) * (has(p, 'granaries') ? 1.25 : 1)); }
 function addRes(s, p, k, amt) { const cap = p._cap || storageCap(s, p); const cur = p.res[k] || 0; if (cur >= cap) return 0; const add = Math.min(amt, cap - cur); p.res[k] = cur + add; return add; }
 function buildRadius(p) { return 6 + 2 * p.zod; }
 function addXP(s, p, amt) {
@@ -359,16 +383,16 @@ function pickTier(p) { const t = p.picks.length; if (t >= TIERS.length) return -
 
 // ---- вартість з урахуванням перків ----
 function unitCost(p, type) {
-  const c = Object.assign({}, UNIT[type].cost); let m = 1;
-  if (UNIT[type].cls === 'elite' && has(p, 'druzhyna')) m *= 0.8;
-  if (UNIT[type].cls === 'siege' && has(p, 'siegeschool')) m *= 0.75;
+  const c = Object.assign({}, UNIT[type].cost); let m = p.mod === 'siegeage' && UNIT[type].cls === 'siege' ? 0.7 : 1;
   if (has(p, 'levy')) m *= 0.85;
-  if (m !== 1) for (const k in c) c[k] = Math.max(1, Math.round(c[k] * m));
+  const elite = UNIT[type].cls === 'elite' && has(p, 'druzhyna');
+  for (const k in c) { const q = m * (elite && k === 'gold' ? 0.7 : 1); if (q !== 1) c[k] = Math.max(1, Math.round(c[k] * q)); }
   return c;
 }
 function buildCost(p, type) {
   const c = Object.assign({}, BUILD[type].cost || {});
-  if (has(p, 'carpenters') && type !== 'flag') for (const k in c) c[k] = Math.max(1, Math.round(c[k] * 0.85));
+  const m = (has(p, 'carpenters') && type !== 'flag' ? 0.85 : 1) * (p.mod === 'strongwalls' && (type === 'wall' || type === 'tower') ? 0.5 : 1);
+  if (m !== 1) for (const k in c) c[k] = Math.max(1, Math.round(c[k] * m));
   return c;
 }
 const UPG_MAX = { plac: 6, zod: 6, dozor: 5 };
@@ -386,8 +410,8 @@ function unitMaxHp(p, type, u) {
   const def = UNIT[type]; let m = 1;
   if (def.cls === 'std' && p.plac >= 2) m += 0.05;
   if (p.plac >= 6) m += 0.10;
-  if (def.cls === 'siege' && has(p, 'siegemasters')) m += 0.5;
-  if (has(p, 'champions')) m += 0.10;
+  if (def.cls === 'siege' && has(p, 'siegemasters')) m += 0.35;
+  if (has(p, 'tempered')) m += 0.05;
   if (u && u.vet) m += 0.2;
   return Math.round(def.hp * m);
 }
@@ -397,8 +421,8 @@ function buildingMaxHp(p, type) {
   if (type !== 'flag') m *= lvlHpMult(p.lvl);
   if (p.zod >= 6 && type !== 'guild' && type !== 'outpost') m *= 1.2;
   if ((type === 'wall' || type === 'tower') && has(p, 'masonry')) m *= 1.25;
-  if (type === 'outpost' && has(p, 'unbreakable')) m *= 1.4;
-  if (type === 'guild' && has(p, 'laststand')) m *= 1.25;
+  if (type !== 'flag' && has(p, 'stronghold')) m *= 1.25;
+  if (type === (p.mode === 'tree' ? 'tower' : 'wall') && has(p, 'greatwall')) m *= 1.3;
   if (type === 'flag' && p.dozor >= 5) m *= 1.5;
   return Math.round(BUILD[type].hp * m);
 }
@@ -417,7 +441,7 @@ function regrid(s) {
 // ============================================================
 //  9.2: нейтральні аванпости — по одному на кожному березі
 // ============================================================
-const POST = { r: 4, hold: 60, vision: 17, xp: 100 };
+const POST = { r: 4, hold: 60, vision: 17, xp: 160 };
 function placePosts(s, D) {
   s.posts = []; const wet = i => s.terr[i] === 1 || s.terr[i] === 2 || s.terr[i] === 3;
   for (const side of [0, 1]) {
@@ -483,15 +507,17 @@ function addBuilding(s, owner, type, cx, cy, flagId, initial) {
 // ============================================================
 function initGame(playerIdx, opts) {
   opts = opts || {};
-  const map = buildMap(playerIdx.length), spawns = map.spawns;
+  const mode = MODES.includes(opts.mode) ? opts.mode : 'classic', md = mode === 'valley' ? (MODS.includes(opts.mod) ? opts.mod : MODS[(Math.random() * MODS.length) | 0]) : null;
+  const map = buildMap(playerIdx.length, md), spawns = map.spawns;
   const s = {
-    W, H, terr: map.terr, side: map.side, bridges: map.bridges, banks: map.banks, island: map.island, nobuild: map.nobuild, spawns, biomes: generateBiomes(spawns, map.terr),
+    W, H, terr: map.terr, side: map.side, bridges: map.bridges, banks: map.banks, island: map.island, nobuild: map.nobuild, spawns, biomes: generateBiomes(spawns, map.terr, md, map.side), mode, mod: md, cycle: md === 'longnight' ? DAY_LEN + 80 : DAY_CYCLE,
     grid: new Array(W * H).fill(-1), units: [], buildings: [], players: [], mobs: [], camps: [], gifts: [], nextId: 1,
-    winner: null, t: 0, peace: opts.peace != null ? opts.peace : PEACE_TIME, weather: 'clear', weatherTimer: 40, shots: [], fx: [], feed: [],
-    wt: opts.winter || WINTER, xpMul: opts.xpMul || 1, giftT: opts.tutorial ? 5 : 10, phase: 0, tutorial: !!opts.tutorial,
+    winner: null, t: 0, peace: opts.peace != null ? opts.peace : md === 'longpeace' ? 240 : PEACE_TIME, weather: 'clear', weatherTimer: 40, shots: [], fx: [], feed: [],
+    wt: opts.winter || (mode === 'tree' ? { w: 1e9, b: 2e9, c: 3e9 } : md === 'earlywinter' ? { w: 720, b: 1020, c: 1320 } : WINTER), xpMul: opts.xpMul || (mode === 'tree' ? TREE.xp : 1), giftT: opts.tutorial ? 5 : 10, phase: 0, tutorial: !!opts.tutorial,
   };
+  if (mode === 'tree') { const { x, y } = s.island; s.tree = { x, y }; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const i = (y + dy) * W + x + dx; s.nobuild[i] = 1; if (dx * dx + dy * dy <= 2) s.terr[i] = 5; } }
   playerIdx.forEach((pi, i) => {
-    const p = newPlayer(pi); if (opts.bots && opts.bots.includes(pi)) p.bot = true; s.players.push(p);
+    const p = newPlayer(pi); p.mode = mode; p.mod = md; if (opts.bots && opts.bots.includes(pi)) p.bot = true; s.players.push(p);
     const gx = spawns[i].cx, gy = spawns[i].cy;
     // Застава — з боку найближчого мосту; решта — навколо гільдії, рівно через одну вільну клітинку
     const br = s.bridges.slice().sort((a, b) => dist(a.x, a.y, gx, gy) - dist(b.x, b.y, gx, gy))[0]; const vx = br.x - gx, vy = br.y - gy;
@@ -515,7 +541,7 @@ function initGame(playerIdx, opts) {
   });
   for (let k = 0; k < spawns.length + 1; k++) { const f = spot(j => D.every(F => F[j] > 280)); if (f) addCamp(s, k % 2 ? 'wolves' : 'bandits', f[0], f[1]); }
   for (const br of s.bridges) if (!br.main) addCamp(s, 'troll', br.x, br.y);
-  addCamp(s, 'guardian', s.island.x, s.island.y + 3);
+  if (!s.tree) addCamp(s, 'guardian', s.island.x, s.island.y + 3);
   return s;
 }
 function addCamp(s, kind, x, y) {
@@ -525,8 +551,9 @@ function addCamp(s, kind, x, y) {
 }
 function spawnCamp(s, c) {
   const k = CAMP[c.kind], def = MOB[k.mob];
-  for (let i = 0; i < k.n; i++) {
-    const a = i / k.n * Math.PI * 2, r = k.n > 1 ? 0.9 : 0;
+  const n = k.n > 1 && mod(s, 'wild') ? k.n * 2 : k.n;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2, r = n > 1 ? (n > 3 ? 1.3 : 0.9) : 0;
     s.mobs.push({ id: s.nextId++, camp: c.id, type: k.mob, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, hx: c.x + Math.cos(a) * r, hy: c.y + Math.sin(a) * r, hp: def.hp, maxHp: def.hp, cd: 0, lastHit: -99, lastBy: -1 });
   }
   c.alive = true;
@@ -564,15 +591,24 @@ function tutHint(s, p) {
   return { w: xy(best(s.mobs.filter(m => m.type === 'wolf').map(m => ({ x: m.x, y: m.y })))), g: xy(best((s.gifts || []).map(g => ({ x: g.x, y: g.y })))), p: xy(best(s.posts.map(q => ({ x: q.x, y: q.y })))), i: xy(s.island), e: foe ? { x: foe.cx, y: foe.cy } : null, op: !!(foe && foe.type === 'outpost') };
 }
 function guildProtected(s, o) { return s.buildings.some(b => b.owner === o && b.type === 'outpost' && b.hp > 0); }
-function nearestEnemyUnit(s, o, x, y, maxR, incScouts) { let best = null, bd = maxR; eachNear(s, 'u', s.units, x, y, maxR, u => { if (u.owner === o || u.hp <= 0 || (u.scout && !incScouts)) return; const d = dist(x, y, u.x, u.y); if (d <= bd) { bd = d; best = { ref: u, x: u.x, y: u.y, dist: d, kind: 'u' }; } }); return best; }
-function nearestEnemyBuilding(s, o, x, y, maxR) { let best = null, bd = maxR; eachNear(s, 'b', s.buildings, x, y, maxR, b => { if (b.owner === o || b.hp <= 0 || b.con || b.type === 'landmine') return; if (b.type === 'guild' && guildProtected(s, b.owner)) return; const d = dist(x, y, b.cx, b.cy); if (d <= bd) { bd = d; best = { ref: b, x: b.cx, y: b.cy, dist: d, kind: 'b' }; } }); return best; }
+function nearestEnemyUnit(s, o, x, y, maxR, incScouts, taunt) { let best = null, bd = maxR, tk = false; eachNear(s, 'u', s.units, x, y, maxR, u => { if (u.owner === o || u.hp <= 0 || (u.scout && !incScouts)) return; const d = dist(x, y, u.x, u.y); if (d > maxR) return; const sh = taunt && UNIT[u.type] && UNIT[u.type].taunt; if (sh && !tk) { tk = true; bd = 1e9; } else if (tk && !sh) return; if (d <= bd) { bd = d; best = { ref: u, x: u.x, y: u.y, dist: d, kind: 'u' }; } }); return best; }
+// 9.6: rng — дальність удару. З того, що воїн уже дістає, спершу б'є те, що стріляє; далі йде до найближчого, але вежам і пушкам — перевага
+const ARMED = { tower: 1, cannon: 1, outpost: 1 };
+function nearestEnemyBuilding(s, o, x, y, maxR, rng) {
+  let best = null, bs = 1e9;
+  eachNear(s, 'b', s.buildings, x, y, maxR, b => {
+    if (b.owner === o || b.hp <= 0 || b.con || b.type === 'landmine') return; if (b.type === 'guild' && guildProtected(s, b.owner)) return; if (s.tree && b.type === 'outpost') return;
+    const d = dist(x, y, b.cx, b.cy); if (d > maxR) return; let q = d; if (rng) { if (ARMED[b.type]) q -= 2.5; if (d <= rng + 0.2) q -= 50; }
+    if (q < bs) { bs = q; best = { ref: b, x: b.cx, y: b.cy, dist: d, kind: 'b' }; }
+  }); return best;
+}
 function nearestMob(s, x, y, maxR) { let best = null, bd = maxR; for (const m of s.mobs) { if (m.hp <= 0) continue; const d = dist(x, y, m.x, m.y); if (d <= bd) { bd = d; best = { ref: m, x: m.x, y: m.y, dist: d, kind: 'm' }; } } return best; }
 function nearestTarget(s, o, x, y, maxR, opts) {
   let best = null;
   const cand = [];
   if (!s.peace) {
-    if (!opts.noUnits) cand.push(nearestEnemyUnit(s, o, x, y, maxR, opts.incScouts));
-    if (!opts.noBuild) cand.push(nearestEnemyBuilding(s, o, x, y, maxR));
+    if (!opts.noUnits) cand.push(nearestEnemyUnit(s, o, x, y, maxR, opts.incScouts, opts.taunt));
+    if (!opts.noBuild) cand.push(nearestEnemyBuilding(s, o, x, y, maxR, opts.rng));
   }
   if (!opts.noMobs) cand.push(nearestMob(s, x, y, maxR));
   for (const c of cand) if (c && (!best || c.dist < best.dist)) best = c;
@@ -582,24 +618,33 @@ function tgtCls(t) { if (t.kind === 'b') return 'bld'; if (t.kind === 'm') retur
 function unitDamage(s, u, p, t) {
   const def = UNIT[u.type]; const tc = tgtCls(t);
   if (u.type === 'ram' && tc !== 'bld') return 0;
-  let d = def.dmg * CLS[def.cls][tc];
+  let d = def.dmg * ((def.vs && def.vs[tc]) || CLS[def.cls][tc]);
   let m = 1;
   if (def.cls === 'std' && has(p, 'steel')) m += 0.10;
   if (p.plac >= 4) m += 0.05;
   if (p.plac >= 6) m += 0.10;
   if (has(p, 'blades')) m += 0.08;
-  if (def.cls === 'siege' && tc === 'bld' && has(p, 'wreckers')) m += 0.2;
+  if (has(p, 'tempered')) m += 0.05;
+  if (def.cls === 'siege' && tc === 'bld' && has(p, 'wreckers')) m += 0.5;
   if (u.vet) m += 0.2;
   if (s.t < p.warcryUntil) m += 0.3;
   if (def.cls === 'siege' && tc === 'bld' && has(p, 'heavyshot')) m += 0.25;
+  if (potion(s, p, 'fury')) m += POTION.fury;
   if (hasCommanderNear(s, u.owner, u.x, u.y)) m += UNIT.commander.auraBonus;
-  return d * m;
+  return d * m * (atHome(s, u) ? HOME.dmg : 1);
 }
+// 9.6: воїн стоїть біля власної гільдії? (у навчанні правило не діє)
+function atHome(s, u) {
+  if (u.scout || s.tutorial) return false; if (u._hat === s.t) return u._hm;
+  const p = playerOf(s, u.owner), h = p && p.home; u._hat = s.t; return (u._hm = !!(h && p.alive && cheb(u.x, u.y, h.x, h.y) <= buildRadius(p)));
+}
+function hurt(s, u, dmg) { if (!u.scout && potion(s, playerOf(s, u.owner), 'stone')) dmg *= 1 - POTION.stone; u.hp -= atHome(s, u) ? dmg / HOME.hp : dmg; u.lastHit = s.t; }          // −20% HP = удар відчувається в 1,25 раза сильніше
+function atkSpeed(p) { return 1 + (has(p, 'tempo') ? 0.1 : 0) + (has(p, 'tempered') ? 0.05 : 0); }
 function hasCommanderNear(s, o, x, y) { for (const u of (s._gok ? s._cmds : s.units)) if (u.owner === o && u.type === 'commander' && u.hp > 0 && dist(x, y, u.x, u.y) <= UNIT.commander.aura) return true; return false; }
 function buildingDamage(s, b, t) {
   const def = BUILD[b.type]; let d = def.dmg * CLS.bld[tgtCls(t)];
-  if (b.type === 'guild' && has(playerOf(s, b.owner), 'laststand')) d *= 2;
-  if (b.type === 'outpost') { const p = playerOf(s, b.owner); if (has(p, 'unbreakable')) d *= 1.4; if (winterPhase(s) >= 2) d *= 0.75; }
+  const p = playerOf(s, b.owner); d *= 1 + (has(p, 'embrasures') ? 0.1 : 0) + (has(p, 'stronghold') ? 0.15 : 0);
+  if (b.type === 'outpost' && winterPhase(s) >= 2) d *= 0.75;
   return d;
 }
 // застосувати шкоду; atk — індекс гравця (або -1 для монстра)
@@ -607,17 +652,18 @@ function hit(s, atk, t, dmg, splash, splashPct) {
   const ref = t.ref;
   if (t.kind === 'b') {
     const owner = playerOf(s, ref.owner);
-    if (ref.type === 'guild' && guildProtected(s, ref.owner)) return;
+    if (ref.type === 'guild' && guildProtected(s, ref.owner)) return; if (s.tree && ref.type === 'outpost') return;
+    if (owner && atk >= 0 && atk !== ref.owner && ref.type !== 'landmine') { if (!owner.alarm || s.t - owner.alarm.at > 12) owner.alarm = { x: ref.cx, y: ref.cy, at: s.t, n: ((owner.alarm && owner.alarm.n) || 0) + 1 }; else owner.alarm.at = Math.max(owner.alarm.at, s.t - 6); }   // тривога
     if (owner && s.t < owner.bulwarkUntil) dmg *= 0.5;
     if (has(owner, 'stoneskin')) dmg *= 0.9;
     if (s.tutorial && ref.owner !== 0) dmg *= 4;                              // навчальний ворог слабший: одна хвиля з 12–14 воїнів має впоратись
     const was = ref.hp > 0; ref.hp -= dmg; ref.lastHit = s.t;
-    if (ref.type === 'guild' && atk >= 0) addXP(s, playerOf(s, atk), dmg * 0.05 * (winterPhase(s) >= 2 ? 2 : 1));
+    if (ref.type === 'guild' && atk >= 0) addXP(s, playerOf(s, atk), dmg * 0.08 * (winterPhase(s) >= 2 ? 2 : 1));
     if (ref.type === 'outpost') ref._underAttack = s.t;
     if (was && ref.hp <= 0) creditBuilding(s, atk, ref);
   } else if (t.kind === 'u') {
     if (s.tutorial && ref.owner === 0) dmg *= 0.5;
-    const was = ref.hp > 0; ref.hp -= dmg; ref.lastHit = s.t;
+    const was = ref.hp > 0; hurt(s, ref, dmg);
     if (was && ref.hp <= 0) creditUnit(s, atk, ref);
   } else if (t.kind === 'm') {
     const was = ref.hp > 0; ref.hp -= dmg; ref.lastHit = s.t; if (atk >= 0) ref.lastBy = atk;
@@ -625,7 +671,8 @@ function hit(s, atk, t, dmg, splash, splashPct) {
   }
   if (splash > 0) {
     const sd = dmg * (splashPct || 0.6);
-    eachNear(s, 'u', s.units, t.x, t.y, splash, u => { if (u.owner === atk || u.hp <= 0 || u.scout || u === ref) return; if (dist(t.x, t.y, u.x, u.y) <= splash) { const w = u.hp > 0; u.hp -= sd; u.lastHit = s.t; if (w && u.hp <= 0) creditUnit(s, atk, u); } });
+    let left = SPLASH_MAX;                                                    // 9.6: вибух зачіпає не весь натовп, а кілька воїнів
+    eachNear(s, 'u', s.units, t.x, t.y, splash, u => { if (left <= 0 || u.owner === atk || u.hp <= 0 || u.scout || u === ref) return; if (dist(t.x, t.y, u.x, u.y) <= splash) { left--; const w = u.hp > 0; hurt(s, u, sd); if (w && u.hp <= 0) creditUnit(s, atk, u); } });
     if (atk >= 0) for (const m of s.mobs) { if (m === ref || m.hp <= 0) continue; if (dist(t.x, t.y, m.x, m.y) <= splash) { const w = m.hp > 0; m.hp -= sd; m.lastHit = s.t; m.lastBy = atk; if (w && m.hp <= 0) mobDied(s, m); } }
   }
 }
@@ -643,13 +690,18 @@ function creditBuilding(s, atk, b) {
   const victim = playerOf(s, b.owner); const gap = victim ? Math.max(0, victim.lvl - p.lvl) : 0;
   addXP(s, p, (RAZE_XP[b.type] || 20) * (1 + 0.25 * gap));
   if (b.type === 'outpost') { pushFeed(s, { k: 'outpost', a: atk, b: b.owner }); }
+  if (atk !== b.owner && b.type !== 'landmine') {              // трофеї
+    const c = TROPHY_BASE[b.type] || BUILD[b.type].cost || {}, r = {}; let any = false;
+    for (const k in c) { const v = addRes(s, p, k, Math.max(1, Math.round(c[k] * (TROPHY_BASE[b.type] ? 1 : TROPHY)))); if (v >= 1) { r[k] = Math.round(v); any = true; } }
+    if (any) s.fx.push({ k: 'loot', o: atk, x: b.cx, y: b.cy, r });
+  }
 }
 function mobDied(s, m) {
   const c = s.camps[m.camp];
   if (s.mobs.some(o => o !== m && o.camp === m.camp && o.hp > 0)) return;
   c.alive = false; c.respawnAt = s.t + CAMP[c.kind].respawn;
   const p = playerOf(s, m.lastBy); if (!p) return;
-  const k = CAMP[c.kind], mul = has(p, 'hunters') ? 1.5 : 1;
+  const k = CAMP[c.kind], mul = (has(p, 'hunters') ? 1.5 : 1) * (mod(s, 'wild') ? 2 : 1);
   addXP(s, p, k.xp * mul);
   for (const r in k.res) addRes(s, p, r, Math.round(k.res[r] * mul));
   p.qc.camps++; p.campsCleared++; if (c.kind === 'troll') p.qc.trolls++;
@@ -706,12 +758,26 @@ function separate(s) {
 function barracksOf(s, o) { return s.buildings.filter(b => b.owner === o && b.type === 'barracks' && b.hp > 0); }
 function countType(s, o, t) { let n = 0; for (const b of s.buildings) if (b.owner === o && b.type === t && b.hp > 0) n++; return n; }
 function findB(s, o, t) { return s.buildings.find(b => b.owner === o && b.type === t && b.hp > 0 && !b.con); }
-function armyCap(s, p) { return countType(s, p.index, 'barracks') * ARMY_PER_BARRACKS + Math.max(0, p.lvl - PEAK) + (has(p, 'legion') ? 10 : 0) + (has(p, 'champions') ? 5 : 0) + (s.tutorial && s.t >= s.wt.w ? 10 : 0); }
+function armyCap(s, p) { return countType(s, p.index, 'barracks') * (has(p, 'bighost') ? ARMY_PER_BARRACKS_BIG : ARMY_PER_BARRACKS) + Math.max(0, p.lvl - PEAK) + (s.tutorial && s.t >= s.wt.w ? 10 : 0); }
 function armyCount(s, o) { let n = 0; for (const u of s.units) if (u.owner === o && !u.scout && !u.temp) n++; for (const b of barracksOf(s, o)) n += (b.queue ? b.queue.length : 0); return n; }
 function hasCommander(s, o) { if (s.units.some(u => u.owner === o && u.type === 'commander')) return true; for (const b of barracksOf(s, o)) if (b.queue && b.queue.some(q => q.type === 'commander')) return true; return false; }
+function typeCount(s, o, t) { let n = 0; for (const u of s.units) if (u.owner === o && u.type === t && !u.temp) n++; for (const b of barracksOf(s, o)) for (const q of b.queue || []) if (q.type === t) n++; return n; }
+function dropStorm(p, ids) { if (!p.storm) return; for (const i of ids) p.storm.ids.delete(i); if (!p.storm.ids.size) p.storm = null; }
 function flagCount(s, o) { const p = playerOf(s, o); return countType(s, o, 'flag') + (p ? p.flagsOwned : 0); }
 function flagCapOf(p) { return FLAG_CAP[p.dozor] || 0; }
 function mineCount(s, o) { return countType(s, o, 'landmine'); }
+
+// видобуток за секунду: одна споруда · Хутір · усе разом за хвилину (підказка на ресурсах)
+function modRate(s, k) { return (mod(s, 'fertile') ? 1.25 : 1) * (mod(s, 'forest') ? (k === 'wood' ? 2 : k === 'stone' ? 0.7 : 1) : 1); }
+function mineRate(s, p, b, wi) { return b.rate * modRate(s, b.resKind) * lvlProdMult(p.lvl) * (has(p, 'winterstock') ? 1 : wi) * (has(p, 'fertile') ? 1.15 : 1) * (has(p, 'harvest') ? 1.10 : 1) * (b.resKind === 'gold' && s.t < p.goldBuffUntil ? 1.5 : 1); }
+function farmsteadRate(p, wi) { return FARMSTEAD_RATE * (p.mod === 'fertile' ? 1.25 : 1) * (has(p, 'goldenage') ? 3 : 1) * (has(p, 'winterstock') ? 1 : wi); }
+function income(s, p) {
+  const o = { wood: 0, stone: 0, food: 0, gold: 0 }, wi = winterPhase(s) >= 1 ? 0.7 : 1;
+  if (findB(s, p.index, 'farmstead')) for (const k in o) o[k] += farmsteadRate(p, wi);
+  if (has(p, 'treasury')) o.gold += TREASURY; if (s.tree && p.inZone > 0) o.gold += TREE.gold;
+  for (const b of s.buildings) if (b.owner === p.index && b.resKind && b.hp > 0) o[b.resKind] += mineRate(s, p, b, wi);
+  for (const k in o) o[k] = Math.round(o[k] * 600) / 10; return o;
+}
 
 function step(s) {
   if (s.winner !== null) return;
@@ -739,8 +805,11 @@ function step(s) {
     if (p.militiaCd > 0) p.militiaCd = Math.max(0, p.militiaCd - DT);
     if (!p.bot && p.scoutRespawn > 0) { p.scoutRespawn -= DT; if (p.scoutRespawn <= 0 && !s.units.some(u => u.owner === p.index && u.scout)) { const g = findB(s, p.index, 'guild'); if (g) spawnScout(s, p.index, g.cx + p.home.dir, g.cy + 1); } }
     const fs = findB(s, p.index, 'farmstead');
-    if (fs) { const r = FARMSTEAD_RATE * (has(p, 'goldenage') ? 3 : 1) * (has(p, 'winterstock') ? 1 : prodWinter) * DT; for (const k of ['wood', 'stone', 'food', 'gold']) addRes(s, p, k, r); }
-    if (has(p, 'treasury')) addRes(s, p, 'gold', 0.15 * DT);
+    if (fs) { const r = farmsteadRate(p, prodWinter) * DT; for (const k of ['wood', 'stone', 'food', 'gold']) addRes(s, p, k, r); }
+    if (has(p, 'treasury')) addRes(s, p, 'gold', TREASURY * DT);
+    if (mod(s, 'midas')) p.res.gold = 9999;
+    if (p.brewCd > 0) p.brewCd = Math.max(0, p.brewCd - DT);
+    stepAuto(s, p); stepStorm(s, p);
     // острів
     if (!peace || true) {
       let mine = false, foe = false;
@@ -752,10 +821,7 @@ function step(s) {
   // ---- видобуток ----
   for (const b of s.buildings) {
     if (!b.resKind || b.hp <= 0) continue; const p = playerOf(s, b.owner); if (!p || !p.alive) continue;
-    let r = b.rate * lvlProdMult(p.lvl) * (has(p, 'winterstock') ? 1 : prodWinter);
-    if (has(p, 'fertile')) r *= 1.15;
-    if (has(p, 'harvest')) r *= 1.10;
-    if (b.resKind === 'gold' && s.t < p.goldBuffUntil) r *= 1.5;
+    const r = mineRate(s, p, b, prodWinter);
     const add = addRes(s, p, b.resKind, r * DT); p.stats.gathered += add; p.qc.gathered += add;
   }
   // ---- відбудова ----
@@ -764,7 +830,7 @@ function step(s) {
   for (const b of s.buildings) {
     if (b.type !== 'barracks' || !b.queue || !b.queue.length || b.hp <= 0) continue;
     const q = b.queue[0]; q.time -= DT;
-    if (q.time <= 0) { const offs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]]; let sx = b.cx, sy = b.cy; for (const [dx, dy] of offs) { const c = b.cx + dx, r = b.cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && passT(s.terr[r * W + c])) { sx = c; sy = r; break; } } spawnUnit(s, b.owner, q.type, sx, sy); b.queue.shift(); }
+    if (q.time <= 0) { const offs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [2, 0], [0, 2]]; let sx = b.cx, sy = b.cy; for (const [dx, dy] of offs) { const c = b.cx + dx, r = b.cy + dy; if (c >= 0 && c < W && r >= 0 && r < H && passT(s.terr[r * W + c])) { sx = c; sy = r; break; } } { const u = spawnUnit(s, b.owner, q.type, sx, sy), pr = playerOf(s, b.owner), ra = pr && pr.rally; if (ra) { const [x, y] = nearestLand(s, clamp(ra.x + rnd(-1.4, 1.4), 0, W - 1), clamp(ra.y + rnd(-1.4, 1.4), 0, H - 1)); u.mx = x; u.my = y; u.hasCmd = true; } } b.queue.shift(); }
   }
   // ---- ремонт ----
   for (const b of s.buildings) {
@@ -772,14 +838,14 @@ function step(s) {
     const p = playerOf(s, b.owner); const core = b.type === 'guild' || b.type === 'outpost';
     if (core && phase >= 1) continue;
     let rate = REPAIR_PER_SEC * (p && p.zod >= 6 ? 2 : 1);
-    if (core && has(p, 'ancestors') && s.t - b.lastHit >= 10) { b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.02 * DT); continue; }
+    if (b.type === (s.tree ? 'tower' : 'wall') && has(p, 'greatwall') && s.t - b.lastHit >= 10) { b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.01 * DT); continue; }
     if (s.t - b.lastHit >= REPAIR_DELAY) b.hp = Math.min(b.maxHp, b.hp + rate * DT);
   }
   // ---- велика стужа ----
   if (phase >= 3) for (const b of s.buildings) if (b.type === 'guild') { b.hp -= b.maxHp * 0.01 / 3 * DT; if (b.hp <= 0) b.hp = 0; }
   // ---- табори та дари ----
   for (const c of s.camps) if (!c.alive && s.t >= c.respawnAt && !s.units.some(u => dist(u.x, u.y, c.x, c.y) < 4)) spawnCamp(s, c);
-  if (!peace) s.giftT -= DT; if (s.giftT <= 0) { s.giftT = 45; spawnGifts(s); }
+  if (!peace) s.giftT -= DT; if (s.giftT <= 0) { s.giftT = mod(s, 'richriver') ? 15 : 45; spawnGifts(s); }
   s.gifts = s.gifts.filter(g => g.exp > s.t && !g.taken);
 
   buildGrids(s);
@@ -790,15 +856,15 @@ function step(s) {
       if (b.hp <= 0) continue; b.cd = Math.max(0, b.cd - DT); const def = BUILD[b.type];
       if ((b.type === 'tower' || b.type === 'cannon' || b.type === 'outpost' || b.type === 'guild') && b.cd <= 0) {
         const p = playerOf(s, b.owner); const rng = def.range + (has(p, 'watch') && b.type === 'tower' ? 1 : 0) + (has(p, 'longrange') && b.type === 'cannon' ? 1 : 0);
-        const t = nearestTarget(s, b.owner, b.cx, b.cy, rng, { noBuild: true, noMobs: true, incScouts: has(p, 'watch') });
-        if (t) { hit(s, b.owner, t, buildingDamage(s, b, t), def.splash || 0, def.splashPct); b.cd = def.cd * (has(p, 'overclock') && (b.type === 'tower' || b.type === 'cannon') ? 0.8 : 1); s.shots.push({ x: b.cx, y: b.cy, tx: t.x, ty: t.y, k: b.type === 'cannon' ? 'ball' : 'arrow' }); }
+        const t = nearestTarget(s, b.owner, b.cx, b.cy, rng, { noBuild: true, noMobs: true, incScouts: has(p, 'watch'), taunt: true });
+        if (t) { hit(s, b.owner, t, buildingDamage(s, b, t), def.splash || 0, def.splashPct); b.cd = def.cd * (has(p, 'overclock') && (b.type === 'tower' || b.type === 'cannon') ? 0.8 : 1) / (has(p, 'gunners') ? 1.2 : 1); s.shots.push({ x: b.cx, y: b.cy, tx: t.x, ty: t.y, k: b.type === 'cannon' ? 'ball' : 'arrow' }); }
       }
     }
     // ополчення
     for (const b of s.buildings) {
       if (b.type !== 'outpost' || b.hp <= 0 || !b._underAttack || s.t - b._underAttack > 1) continue;
       const p = playerOf(s, b.owner); if (!has(p, 'militia') || p.militiaCd > 0) continue;
-      p.militiaCd = 180; for (let i = 0; i < 4; i++) spawnUnit(s, b.owner, 'sword', b.cx + (i % 2 ? 1 : -1), b.cy + (i < 2 ? 1 : -1), 40);
+      p.militiaCd = 120; for (let i = 0; i < 4; i++) spawnUnit(s, b.owner, 'sword', b.cx + (i % 2 ? 1 : -1), b.cy + (i < 2 ? 1 : -1), 40);
       note(p, '🛡 Ополчення вийшло боронити Заставу', 'good');
     }
     // міни
@@ -808,27 +874,27 @@ function step(s) {
       let direct = null, dd = MINE.trigger;
       eachNear(s, 'u', s.units, b.cx, b.cy, MINE.trigger, u => { if (u.owner === b.owner || u.hp <= 0 || u.scout) return; const d = dist(b.cx, b.cy, u.x, u.y); if (d <= dd) { dd = d; direct = u; } });
       if (direct) {
+        const mk = has(playerOf(s, b.owner), 'sappers') ? 1.75 : 1;
         if (MINE_LETHAL.has(direct.type)) { const w = direct.hp > 0; direct.hp = 0; if (w) creditUnit(s, b.owner, direct); }
-        else { const w = direct.hp > 0; direct.hp -= MINE.heavy; direct.lastHit = s.t; if (w && direct.hp <= 0) creditUnit(s, b.owner, direct); }
-        for (const u of s.units) { if (u.owner === b.owner || u.hp <= 0 || u.scout || u === direct) continue; const d = dist(b.cx, b.cy, u.x, u.y); if (d <= MINE.boom) { const dm = d <= 1.4 ? 80 : 40; const w = u.hp > 0; u.hp -= dm; u.lastHit = s.t; if (w && u.hp <= 0) creditUnit(s, b.owner, u); } }
+        else { const w = direct.hp > 0; hurt(s, direct, MINE.heavy * mk); if (w && direct.hp <= 0) creditUnit(s, b.owner, direct); }
+        for (const u of s.units) { if (u.owner === b.owner || u.hp <= 0 || u.scout || u === direct) continue; const d = dist(b.cx, b.cy, u.x, u.y); if (d <= MINE.boom) { const dm = (d <= 1.4 ? 80 : 40) * mk; const w = u.hp > 0; hurt(s, u, dm); if (w && u.hp <= 0) creditUnit(s, b.owner, u); } }
         b.hp = 0; s.fx.push({ k: 'boom', x: b.cx, y: b.cy });
       }
     }
   }
 
-  // ---- герої ----
-  for (const u of s.units) {
+  // ---- герої ---- (порядок щотіку випадковий: інакше в рівному бою частіше перемагав той, кого рахували першим)
+  const order_ = Math.random() < 0.5 ? s.units : s.units.slice().reverse();
+  for (const u of order_) {
     if (u.hp <= 0) continue;
     u.cd = Math.max(0, u.cd - DT);
     const p = playerOf(s, u.owner); if (!p) continue;
-    let spd = 1 * speedMul; if (s.t < p.warcryUntil) spd *= 1.3;
+    let spd = 1 * speedMul; if (s.t < p.warcryUntil) spd *= 1.3; const pot = !u.scout && s.t < p.potionUntil ? p.potion : null; if (pot === 'wind') spd *= 1 + POTION.wind; if (pot === 'life' && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + POTION.life * DT);
     if (has(p, 'march')) { const c = Math.round(u.x), r = Math.round(u.y); if (s.grid[r * W + c] !== u.owner) spd *= 1.15; }
-    { const go = s.grid[Math.round(u.y) * W + Math.round(u.x)]; if (go >= 0 && go !== u.owner && has(playerOf(s, go), 'bogs')) spd *= 0.85; }
-    if (u.scout) { if (u.hasCmd) { if (dist(u.x, u.y, u.mx, u.my) <= 0.15) { u.x = u.mx; u.y = u.my; u.hasCmd = false; } else moveUnit(s, u, [u.mx, u.my], (SCOUT_SPEED[p.dozor] || 3.6) * speedMul, wallCell); } pickGifts(s, u, p); continue; }
+    if (u.scout) { if (p.scoutAuto && !peace && (!u.hasCmd || u._ga)) autoGift(s, u, p); if (u.hasCmd) { if (dist(u.x, u.y, u.mx, u.my) <= 0.15) { u.x = u.mx; u.y = u.my; u.hasCmd = false; } else moveUnit(s, u, [u.mx, u.my], (SCOUT_SPEED[p.dozor] || 3.6) * speedMul, wallCell); } pickGifts(s, u, p); continue; }
     const def = UNIT[u.type];
     if (def.cls === 'siege' && has(p, 'axles')) spd *= 1.25;
-    if (def.cls !== 'siege' && u.hp < u.maxHp && has(p, 'medics') && s.t - u.lastHit > 5 && !(s.t - u.lastAtk < 5)) u.hp = Math.min(u.maxHp, u.hp + DT);
-    if (def.cls === 'siege' && has(p, 'fieldshop') && u.hp < u.maxHp && s.buildings.some(b => b.owner === u.owner && b.type === 'flag' && b.hp > 0 && dist(b.cx, b.cy, u.x, u.y) <= 4)) u.hp = Math.min(u.maxHp, u.hp + 3 * DT);
+    if (u.hp < u.maxHp && has(p, 'healyard') && s.t - u.lastHit > HEAL_YARD.calm && p.home && dist(u.x, u.y, p.home.x, p.home.y) <= HEAL_YARD.r) u.hp = Math.min(u.maxHp, u.hp + HEAL_YARD.hp * DT);
     if (def.support) {
       if (u.hasCmd) { if (dist(u.x, u.y, u.mx, u.my) <= 0.15) { u.x = u.mx; u.y = u.my; u.hasCmd = false; } else moveUnit(s, u, [u.mx, u.my], def.speed * spd, wallCell); }
       if (u.type === 'priest') priestHeal(s, u, p);
@@ -841,7 +907,7 @@ function step(s) {
     }
     const rng = def.range + (u.type === 'catapult' && has(p, 'longrange') ? 1 : 0);
     const reach = Math.max(rng, def.aggro);
-    const t = nearestTarget(s, u.owner, u.x, u.y, reach, { noUnits: u.type === 'ram', noMobs: u.type === 'ram', incScouts: true });
+    const t = nearestTarget(s, u.owner, u.x, u.y, reach, { noUnits: u.type === 'ram', noMobs: u.type === 'ram', incScouts: true, rng });
     let attacked = false;
     if (t && t.dist <= rng + 0.2 && u.cd <= 0) {
       const dmg = unitDamage(s, u, p, t);
@@ -850,12 +916,14 @@ function step(s) {
         hit(s, u.owner, t, dmg, t.kind === 'b' ? 0 : (def.splash || 0), def.splashPct);
         if (wasAlive && t.ref.hp <= 0 && t.kind === 'u') { u.kills++; if (u.kills >= 3 && !u.vet && has(p, 'veterans')) { u.vet = true; const old = u.maxHp; u.maxHp = unitMaxHp(p, u.type, u); u.hp += u.maxHp - old; } }
         if (wasAlive && t.ref.hp <= 0 && t.kind !== 'b' && has(p, 'bloodlust')) u.hp = Math.min(u.maxHp, u.hp + 15);
-        u.cd = def.cd; u.lastAtk = s.t;
+        u.cd = def.cd / atkSpeed(p); u.lastAtk = s.t;
         if (def.range > 1.6) s.shots.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, k: u.type === 'mage' ? 'magic' : u.type === 'catapult' ? 'ball' : 'arrow' });
         attacked = true;
       }
     }
-    if (!attacked) {
+    // 9.6: наказ на споруду — штурм: поки поруч є ворог, що б'є (воїн, вежа, пушка, Застава), воїн не біжить повз нього вглиб бази
+    const siegeHold = u.hasCmd && u.cmdBx != null && t && t.dist <= rng + 0.2 && (t.kind !== 'b' || ARMED[t.ref.type]);
+    if (!attacked && !siegeHold) {
       let dest = null;
       if (u.hasCmd) {
         if (u.cmdBx != null && def.range > 1.6) {
@@ -871,6 +939,7 @@ function step(s) {
   }
   stepMobs(s);
   separate(s);
+  if (s.tree) stepTree(s);
 
   s._gok = false;
   // ---- прибирання ----
@@ -891,7 +960,53 @@ function step(s) {
   stepPosts(s);
 
   const alive = s.players.filter(p => p.alive);
+  if (s.tree && s.t >= TREE.time) s.winner = chooseWinner(s);
   if (!s.sandbox && s.players.length > 1 && alive.length <= 1) s.winner = alive.length === 1 ? alive[0].index : -1;
+}
+// ---- 10.0: Дерево знань: очки за воїнів біля стовбура ----
+function stepTree(s) {
+  const by = s.players.map(() => []); const ix = new Map(s.players.map((p, i) => [p.index, i]));
+  for (const u of s.units) { if (u.scout || u.hp <= 0) continue; if (dist(u.x, u.y, s.tree.x, s.tree.y) <= TREE.r) { const l = by[ix.get(u.owner)]; if (l) l.push(TREE.pts[UNIT[u.type].cls]); } }
+  s.players.forEach((p, i) => { const l = by[i]; if (l.length > TREE.cap) l.sort((a, b) => b - a); p.inZone = l.length; if (!p.alive || s.peace > 0) return; let v = 0; for (let k = 0; k < l.length && k < TREE.cap; k++) v += l[k]; p.score += v * DT; if (l.length) addRes(s, p, 'gold', TREE.gold * DT); });
+}
+// ---- повтор найму: коли якась казарма вільна, наймаємо обраного воїна ще раз ----
+function stepAuto(s, p) {
+  if (!p.auto || s.t < (p._aT || 0)) return; p._aT = s.t + 0.6;
+  if (barracksOf(s, p.index).some(b => b.queue && !b.queue.length)) command(s, p.index, { type: 'produce', unit: p.auto });
+}
+// ---- розвідник сам іде до найближчого видимого дару ----
+function autoGift(s, u, p) {
+  if (s.t < (u._gT || 0)) return; u._gT = s.t + 0.5; const vis = s._vis && s._vis[u.owner]; let best = null, bd = 60;
+  for (const g of s.gifts) { if (g.taken || (vis && !vis[g.y * W + g.x])) continue; const d = dist(u.x, u.y, g.x, g.y); if (d < bd) { bd = d; best = g; } }
+  if (best) { u.mx = best.x; u.my = best.y; u.hasCmd = true; u._ga = true; } else if (u._ga) { u._ga = false; u.hasCmd = false; }
+}
+// ---- Штурм: зібратися недалеко від цілі, дочекатися облоги, ударити разом, іти до наступної ----
+function stormUnits(s, p) { return s.units.filter(u => u.owner === p.index && !u.scout && p.storm.ids.has(u.id)); }
+function startStorm(s, p, ids, b) {
+  const L = s.units.filter(u => u.owner === p.index && !u.scout && ids.has(u.id)); if (!L.length) return; const cx = L.reduce((a, u) => a + u.x, 0) / L.length, cy = L.reduce((a, u) => a + u.y, 0) / L.length;
+  // точка збору: ідемо від того, хто найближче до середини загону, вниз по полю відстаней
+  const h = L.reduce((a, u) => dist(u.x, u.y, cx, cy) < dist(a.x, a.y, cx, cy) ? u : a), F = fieldTo(s, ...nearestLand(s, b.cx, b.cy)); let c = clamp(Math.round(h.x), 0, W - 1), r = clamp(Math.round(h.y), 0, H - 1);
+  for (let k = 0; k < 500 && F[r * W + c] > STORM.stage && F[r * W + c] < INF; k++) { let bi = -1, bd = F[r * W + c]; for (let q = 0; q < 8; q++) { const nx = c + NB[q][0], ny = r + NB[q][1]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const v = F[ny * W + nx]; if (v < bd) { bd = v; bi = q; } } if (bi < 0) break; c += NB[bi][0]; r += NB[bi][1]; }
+  p.storm = { ids: new Set(L.map(u => u.id)), ph: 'go', x: c, y: r, tb: b.id, tx: b.cx, ty: b.cy, foe: b.owner, first: 0, at: 0 };
+  for (const u of L) order(u, c, r);
+}
+function order(u, x, y, bx, by) { u.mx = x; u.my = y; u.hasCmd = true; u.hold = false; u.march = false; u.cmdBx = bx != null ? bx : null; u.cmdBy = by != null ? by : null; }
+function stepStorm(s, p) {
+  const q = p.storm; if (!q || s.t < q.at) return; q.at = s.t + 0.5; const L = stormUnits(s, p); if (!L.length) { p.storm = null; return; }
+  if (q.ph === 'go') {
+    const near = L.filter(u => dist(u.x, u.y, q.x, q.y) <= STORM.near + Math.sqrt(L.length) * 0.35); q.n = L.length; q.k = near.length;
+    if (near.length && !q.first) q.first = s.t; if (near.length < L.length * 0.95 && !(q.first && s.t - q.first > STORM.wait)) { for (const u of L) if (!u.hasCmd && dist(u.x, u.y, q.x, q.y) > STORM.near + 3) order(u, q.x, q.y); return; }
+    note(p, '⚔ Усі на місці — штурм!', 'good');
+    if (q.tb === 'tree') { L.forEach((u, i) => { const a = i * 2.4, r = 2.6 + (i % 4) * 0.8, [x, y] = nearestLand(s, q.tx + Math.cos(a) * r, q.ty + Math.sin(a) * r); order(u, x, y); }); p.storm = null; return; }
+    q.ph = 'hit'; q.tb = null;
+  }
+  let b = q.tb != null ? s.buildings.find(o => o.id === q.tb && o.hp > 0) : null;
+  if (!b) {      // ціль упала (або перша): обираємо наступну поруч
+    const first = s.buildings.find(o => o.cx === q.tx && o.cy === q.ty && o.owner === q.foe && o.hp > 0 && !o.con && !(o.type === 'guild' && guildProtected(s, o.owner)) && !(s.tree && o.type === 'outpost'));
+    if (first) b = first; else { const m = L.reduce((a, u) => dist(u.x, u.y, q.tx, q.ty) < dist(a.x, a.y, q.tx, q.ty) ? u : a), t = nearestEnemyBuilding(s, p.index, m.x, m.y, STORM.next, 0.5); b = t && t.ref; }
+    if (!b) { p.storm = null; note(p, '⚔ Штурм завершено', 'good'); return; } q.tb = b.id; q.tx = b.cx; q.ty = b.cy; for (const u of L) order(u, b.cx, b.cy, b.cx, b.cy); return;
+  }
+  for (const u of L) if (!u.hasCmd && dist(u.x, u.y, b.cx, b.cy) > (UNIT[u.type].range || 3) + 1) order(u, b.cx, b.cy, b.cx, b.cy);
 }
 function priestHeal(s, u, p) {
   if (u._hcd === undefined) u._hcd = 0; u._hcd = Math.max(0, u._hcd - DT); if (u._hcd > 0) return;
@@ -908,7 +1023,7 @@ function stepMobs(s) {
     let best = null, bd = def.aggro;
     eachNear(s, 'u', s.units, m.x, m.y, def.aggro, u => { if (u.hp <= 0) return; if (dist(u.x, u.y, m.hx, m.hy) > LEASH + 1) return; const d = dist(m.x, m.y, u.x, u.y); if (d <= bd) { bd = d; best = u; } });
     if (best) {
-      if (bd <= def.range + 0.2) { if (m.cd <= 0) { const t = { ref: best, x: best.x, y: best.y, kind: 'u' }; const dmg = def.dmg * (UNIT[best.type] && UNIT[best.type].cls === 'siege' ? 1.25 : 1); hit(s, -1, t, dmg, 0); if (def.splash) for (const u of s.units) { if (u === best || u.hp <= 0) continue; if (dist(u.x, u.y, best.x, best.y) <= def.splash) { u.hp -= dmg * 0.5; u.lastHit = s.t; } } m.cd = def.cd; m.lastAtk = s.t; } }
+      if (bd <= def.range + 0.2) { if (m.cd <= 0) { const t = { ref: best, x: best.x, y: best.y, kind: 'u' }; const dmg = def.dmg * (UNIT[best.type] && UNIT[best.type].cls === 'siege' ? 1.25 : 1); hit(s, -1, t, dmg, 0); if (def.splash) for (const u of s.units) { if (u === best || u.hp <= 0) continue; if (dist(u.x, u.y, best.x, best.y) <= def.splash) { hurt(s, u, dmg * 0.5); } } m.cd = def.cd; m.lastAtk = s.t; } }
       else { const nx = m.x + (best.x - m.x) / bd * def.speed * DT, ny = m.y + (best.y - m.y) / bd * def.speed * DT; if (dist(nx, ny, m.hx, m.hy) <= LEASH && !isBlocked(s, nx, ny)) { m.x = nx; m.y = ny; } }
     } else {
       const d = dist(m.x, m.y, m.hx, m.hy);
@@ -930,7 +1045,7 @@ function pickGifts(s, u, p) {
   if (!s.gifts.length) return;
   for (const g of s.gifts) {
     if (g.taken || Math.abs(g.x - u.x) > 0.9 || Math.abs(g.y - u.y) > 0.9) continue;
-    g.taken = true; const mul = has(p, 'hunters') ? 1.5 : 1; addRes(s, p, g.k, Math.round(g.amt * mul)); addXP(s, p, 10 * mul); p.qc.gifts++; p.giftsTaken++;
+    g.taken = true; const mul = has(p, 'hunters') ? 1.5 : 1; addRes(s, p, g.k, Math.round(g.amt * mul)); addXP(s, p, 16 * mul); p.qc.gifts++; p.giftsTaken++;
     note(p, '🎁 Дар ріки: +' + Math.round(g.amt * mul) + ' ' + ({ wood: 'дерева', stone: 'каменю', food: 'їжі', gold: 'золота' })[g.k], 'gift');
   }
 }
@@ -941,7 +1056,7 @@ function pickGifts(s, u, p) {
 function questSlot(s) {
   const k = Math.floor(s.t / QUEST_TIME); if (s.t < QUEST_FIRST || s.qk === k) return k; s.qk = k; const al = s.players.filter(p => p.alive && !p.bot);
   const allFound = al.some(p => s.players.every(o => o.index === p.index || !o.alive || p.found.includes(o.index))), noFlag = al.some(p => flagCapOf(p) <= 0), prev = new Set((s.qcards || []).map(c => c.id));
-  s.qcards = ['fight', 'map', 'eco'].map(type => { let pool = QUESTS[type].filter(x => !(allFound && x.id === 'find') && !(noFlag && x.id === 'flagx')); const fresh = pool.filter(x => !prev.has(x.id)); if (fresh.length) pool = fresh; return Object.assign({ type }, pool[Math.floor(Math.random() * pool.length)]); });
+  s.qcards = ['fight', 'map', 'eco'].map(type => { let pool = QUESTS[type].filter(x => !(allFound && x.id === 'find') && !(noFlag && x.id === 'flagx') && !(x.id === 'troll' && !s.camps.some(c => c.kind === 'troll'))); const fresh = pool.filter(x => !prev.has(x.id)); if (fresh.length) pool = fresh; return Object.assign({ type }, pool[Math.floor(Math.random() * pool.length)]); });
   return k;
 }
 function stepQuests(s, p) {
@@ -949,7 +1064,7 @@ function stepQuests(s, p) {
   if (q.active) { const a = q.active; if (p.qc[a.k] - a.base >= a.n) { const xp = questXp(s); addXP(s, p, xp); note(p, '📜 Завдання виконано: +' + xp + ' слави', 'quest'); p.qdone = (p.qdone || 0) + 1; q.active = null; q.done = true; } }
   if (s.qk === k && q.k !== k) { const late = !!q.active; q.k = k; q.active = null; q.done = false; q.cards = s.qcards.slice(); note(p, (late ? '⌛ Не встиг. ' : '📜 ') + 'Гільдія пропонує нові завдання', 'quest'); }
 }
-function questXp(s) { return 150 + 10 * Math.floor(s.t / 60); }
+function questXp(s) { return 240 + 16 * Math.floor(s.t / 60); }
 
 // ---- засвічування ворожої землі ----
 function checkDiscovery(s, o, vis) {
@@ -958,7 +1073,7 @@ function checkDiscovery(s, o, vis) {
     if (e.index === o || p.found.includes(e.index) || !e.home) continue;
     // базу знайдено, коли видно хоч одну споруду біля гільдії. Прапор і споруди в його зоні не рахуються
     const seen = s.buildings.some(b => b.owner === e.index && b.hp > 0 && b.type !== 'flag' && b.type !== 'landmine' && b.flag == null && vis[b.cy * W + b.cx]);
-    if (seen) { p.found.push(e.index); p.qc.found++; addXP(s, p, 50); note(p, '🔍 Знайдено ' + ['червону', 'синю', 'зелену', 'жовту'][e.index] + ' імперію · +50 слави', 'good'); const ep = e; if (ep) note(ep, '👁 Твою імперію помітили', 'bad'); }
+    if (seen) { p.found.push(e.index); p.qc.found++; addXP(s, p, 80); note(p, '🔍 Знайдено ' + ['червону', 'синю', 'зелену', 'жовту'][e.index] + ' імперію · +80 слави', 'good'); const ep = e; if (ep) note(ep, '👁 Твою імперію помітили', 'bad'); }
   }
 }
 
@@ -980,12 +1095,14 @@ function buildPlacement(s, o, type, cx, cy) {
   if (type !== 'wall' && type !== 'landmine' && s.buildings.some(b => b.type !== 'landmine' && cheb(b.cx, b.cy, cx, cy) <= 1)) return { ok: false, reason: 'gap' };
   if (type === 'wall' && s.buildings.some(b => b.owner === o && b.type === 'flag' && cheb(b.cx, b.cy, cx, cy) <= FLAG.radius)) return { ok: false, reason: 'flagwall' };
   if (s.camps.some(c => cheb(c.x, c.y, cx, cy) <= 2)) return { ok: false, reason: 'camp' };
+  if (s.tree && (type === 'wall' || (type === 'cannon' && onIsland(s, cx, cy)))) return { ok: false, reason: 'tree' };
   return inZone(s, o, cx, cy);
 }
 function placeMineOk(s, o, cx, cy) {
   if (cx < 0 || cx >= W || cy < 0 || cy >= H || s.nobuild[cy * W + cx]) return false;
   if (s.buildings.some(b => b.cx === cx && b.cy === cy)) return false;
   if (s.units.some(u => u.owner !== o && !u.scout && Math.round(u.x) === cx && Math.round(u.y) === cy)) return false;
+  if (s.tree && onIsland(s, cx, cy)) return false;
   const cell = s.grid[cy * W + cx]; if (cell >= 0 && cell !== o) return false;
   if (mineCount(s, o) >= MINE.max) return false;
   if (s.buildings.some(b => b.owner === o && b.type === 'landmine' && cheb(b.cx, b.cy, cx, cy) < MINE.spacing)) return false;
@@ -997,17 +1114,29 @@ function command(s, o, cmd) {
   if (t === 'move') {
     if (s.peace > 0) return;
     let x = clamp(+cmd.x || 0, 0, W - 1), y = clamp(+cmd.y || 0, 0, H - 1); [x, y] = nearestLand(s, x, y);
-    const ids = new Set(cmd.ids || []); const hold = !!cmd.hold, march = !!cmd.march;
+    const ids = new Set(cmd.ids || []); const hold = !!cmd.hold, march = !!cmd.march; dropStorm(me, ids);
     let bx = null, by = null;
     for (const b of s.buildings) { if (b.owner === o || b.hp <= 0 || b.con || b.type === 'landmine') continue; if (dist(b.cx, b.cy, x, y) <= 1.6) { bx = b.cx; by = b.cy; break; } }
-    for (const u of s.units) { if (u.owner !== o || !ids.has(u.id)) continue; u.mx = x; u.my = y; u.hasCmd = true; u.hold = hold; u.march = march; u.cmdBx = march ? null : bx; u.cmdBy = march ? null : by; }
+    for (const u of s.units) { if (u.owner !== o || !ids.has(u.id)) continue; if (u.scout) { me.scoutAuto = false; u._ga = false; } u.mx = x; u.my = y; u.hasCmd = true; u.hold = hold; u.march = march; u.cmdBx = march ? null : bx; u.cmdBy = march ? null : by; }
   }
-  else if (t === 'stop') { const ids = new Set(cmd.ids || []); for (const u of s.units) { if (u.owner !== o || !ids.has(u.id)) continue; u.hasCmd = false; u.march = false; u.hold = true; u.mx = u.x; u.my = u.y; } }
+  else if (t === 'storm') {
+    if (s.peace > 0) return; const x = +cmd.x || 0, y = +cmd.y || 0; let b = null, bd = 3.2; for (const q of s.buildings) { if (q.owner === o || q.hp <= 0 || q.con || q.type === 'landmine' || (s.tree && (q.type === 'outpost' || q.type === 'guild'))) continue; const d = dist(q.cx, q.cy, x, y); if (d < bd) { bd = d; b = q; } }
+    if (s.tree && dist(s.tree.x, s.tree.y, x, y) <= TREE.r && !b) b = { id: 'tree', cx: s.tree.x, cy: s.tree.y, owner: -1 };      // штурм кола біля Дерева
+    if (b) startStorm(s, me, new Set(cmd.ids || []), b);
+  }
+  else if (t === 'auto') { const d = UNIT[cmd.unit]; me.auto = d && !d.max1 && me.auto !== cmd.unit ? cmd.unit : null; }
+  else if (t === 'rally') { if (cmd.x == null) { me.rally = null; return; } const [x, y] = nearestLand(s, clamp(+cmd.x || 0, 0, W - 1), clamp(+cmd.y || 0, 0, H - 1)); me.rally = { x: Math.round(x), y: Math.round(y) }; }
+  else if (t === 'scoutAuto') { me.scoutAuto = !me.scoutAuto; const u = s.units.find(q => q.owner === o && q.scout); if (u && u._ga) { u._ga = false; u.hasCmd = false; } }
+  else if (t === 'brew') {
+    if (!POTIONS.includes(cmd.k) || !findB(s, o, 'alchemist') || s.t < me.potionUntil || me.brewCd > 0) return; if (!canPay(me, POTION.cost)) return; pay(me, POTION.cost);
+    me.potion = cmd.k; me.potionUntil = s.t + POTION.time; me.brewCd = POTION.time + POTION.rest;
+  }
+  else if (t === 'stop') { const ids = new Set(cmd.ids || []); dropStorm(me, ids); for (const u of s.units) { if (u.owner !== o || !ids.has(u.id)) continue; u.hasCmd = false; u.march = false; u.hold = true; u.mx = u.x; u.my = u.y; } }
   else if (t === 'produce') {
     const type = cmd.unit, def = UNIT[type]; if (!def) return;
     if (def.plac && me.plac < def.plac) return;
     if (def.zod && me.zod < def.zod) return;
-    if (def.max1 && hasCommander(s, o)) return;
+    if (def.max1 && hasCommander(s, o)) return; if (def.max && typeCount(s, o, type) >= def.max) return;
     if (def.workshop && !findB(s, o, 'workshop')) return;
     const bars = barracksOf(s, o); if (!bars.length) return;
     if (armyCount(s, o) >= armyCap(s, me)) return;
@@ -1047,7 +1176,7 @@ function command(s, o, cmd) {
   }
   else if (t === 'trade') {
     if (!findB(s, o, 'market') || isNight(s) || me.marketCd > 0) return;
-    const R = ['wood', 'stone', 'food', 'gold']; if (!R.includes(cmd.from) || !R.includes(cmd.to) || cmd.from === cmd.to) return;
+    const R = ['wood', 'stone', 'food', 'gold']; if (!R.includes(cmd.from) || !R.includes(cmd.to) || cmd.from === cmd.to || (mod(s, 'midas') && (cmd.from === 'gold' || cmd.to === 'gold'))) return;
     const rate = has(me, 'tradehouse') ? 2 : 3; const get = Math.floor(+cmd.get || 0); if (!(get > 0)) return;
     const give = get * rate; if ((me.res[cmd.from] || 0) < give) return;
     me.res[cmd.from] -= give; me.res[cmd.to] = (me.res[cmd.to] || 0) + get; me.marketCd = 1;
@@ -1071,7 +1200,7 @@ function command(s, o, cmd) {
     if (!me.ability || me.abilityCd > 0) return; const id = me.ability;
     if (id === 'warcry') { me.warcryUntil = s.t + 20; }
     else if (id === 'bulwark') { me.bulwarkUntil = s.t + 20; }
-    else if (id === 'mercenaries') { const c = { gold: 15 }; if (!canPay(me, c)) return; pay(me, c); const g = findB(s, o, 'guild'); if (!g) return; for (let i = 0; i < 6; i++) { const [lx, ly] = nearestLand(s, g.cx + me.home.dir * 2 + (i % 3) - 1, g.cy + (i < 3 ? 1 : 2)); spawnUnit(s, o, 'sword', lx, ly, 60); } }
+    else if (id === 'mercenaries') { const g = findB(s, o, 'guild'); if (!g) return; MERCS.forEach((u, i) => { const [lx, ly] = nearestLand(s, g.cx + me.home.dir * 3 + (i % 4) - 1, g.cy + ((i / 4) | 0)); spawnUnit(s, o, u, lx, ly, 120); }); }
     else if (id === 'rockfall') {
       const x = clamp(+cmd.x || 0, 0, W - 1), y = clamp(+cmd.y || 0, 0, H - 1);
       const vis = s._vis && s._vis[o]; if (vis && !vis[Math.round(y) * W + Math.round(x)]) return;
@@ -1100,11 +1229,12 @@ function command(s, o, cmd) {
 function visibleCells(s, o) {
   const vb = s._vis || (s._vis = []); const vis = vb[o] || (vb[o] = new Uint8Array(W * H)); vis.fill(0);
   if (winterPhase(s) >= 3 || s.reveal) { vis.fill(1); return vis; }      // від початку Великої стужі (30 хв) карту видно всю
-  const night = isNight(s) ? 0.62 : 1;
-  const mark = (cx, cy, rr, nn) => { const r = Math.max(2, Math.round(rr * (nn || night))), r2 = r * r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r2) continue; const c = (cx | 0) + dx, rw = (cy | 0) + dy; if (c >= 0 && c < W && rw >= 0 && rw < H) vis[rw * W + c] = 1; } };
+  const night = isNight(s) ? 0.62 : 1, fog = mod(s, 'fog') ? 0.75 : 1;
+  const mark = (cx, cy, rr, nn) => { const r = Math.max(2, Math.round(rr * (nn || night) * fog)), r2 = r * r; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r2) continue; const c = (cx | 0) + dx, rw = (cy | 0) + dy; if (c >= 0 && c < W && rw >= 0 && rw < H) vis[rw * W + c] = 1; } };
   const p = playerOf(s, o); if (!p) return vis; const scoutR = SCOUT_VISION[p.dozor] || 7;
   for (const u of s.units) if (u.owner === o) mark(u.x, u.y, u.scout ? scoutR : 4);
   for (const q of s.posts) if (q.owner === o) mark(q.x, q.y, POST.vision, 1);                       // аванпост бачить однаково вдень і вночі
+  if (s.tree) mark(s.tree.x, s.tree.y, (TREE.r + 2) / fog, 1);                                      // Дерево знань видно всім завжди
   const bc = has(p, 'beacons');
   for (const b of s.buildings) if (b.owner === o) mark(b.cx, b.cy, (b.type === 'guild' ? 7 : b.type === 'outpost' ? 7 : b.type === 'flag' ? FLAG.vision : b.type === 'landmine' ? 0  :5) + (bc && b.type !== 'landmine' ? 2 : 0), bc ? 1 : 0);
   return vis;
@@ -1122,7 +1252,7 @@ function serialize(s, o, full, vis) {
     const ud = UNIT[u.type];
     if (ud && ud.dmg > 0 && (s.t - u.lastAtk) < 0.2) uo.ak = 1;
     if (u.type === 'priest' && u._healT !== undefined && (s.t - u._healT) < 0.3) uo.he = 1;
-    if (u.vet) uo.v = 1; if (u.temp) uo.tmp = 1;
+    if (u.vet) uo.v = 1; if (u.temp) uo.tmp = 1; if (u.owner === o && atHome(s, u)) uo.hd = 1;
     units.push(uo);
   }
   const builds = [];
@@ -1145,20 +1275,23 @@ function serialize(s, o, full, vis) {
     posts.push({ i: q.id, x: q.x, y: q.y, o: kn, c: v ? q.cap : -1, l: v && q.cap >= 0 ? Math.ceil(POST.hold - q.capT) : 0 });
   }
   const shots = []; for (const sh of s.shots) if (full || vis[(sh.y | 0) * W + (sh.x | 0)] === 1 || vis[(sh.ty | 0) * W + (sh.tx | 0)] === 1) shots.push(sh);
-  const fx = []; for (const f of s.fx) if (full || vis[(f.y | 0) * W + (f.x | 0)] === 1) fx.push(f);
+  const fx = []; for (const f of s.fx) if (f.o != null ? f.o === o : full || vis[(f.y | 0) * W + (f.x | 0)] === 1) fx.push(f);
   const p = meP; const q = p.quests;
   const costs = { u: {}, b: {} }; for (const k in UNIT) costs.u[k] = unitCost(p, k); for (const k in BUILD) if (BUILD[k].cost) costs.b[k] = buildCost(p, k);
   const ups = {}; for (const w of ['plac', 'zod', 'dozor']) { const L = p[w] + 1; ups[w] = L > UPG_MAX[w] ? null : { L, need: 2 * L - 1, cost: upgradeCost(w, L) }; }
   return {
+    tree: s.tree ? { l: Math.max(0, Math.ceil(TREE.time - s.t)), s: s.players.map(q2 => [q2.index, Math.floor(q2.score), q2.inZone]) } : undefined,
     winner: s.winner, t: Math.floor(s.t), tf: r2(s.t), peace: Math.ceil(s.peace), units, buildings: builds, mobs, gifts, posts, shots, fx, weather: s.weather, night: isNight(s), phase: winterPhase(s),
     feed: s.feed.filter(f => s.t - f.at < 12),
     me: {
-      index: p.index, color: p.color, alive: p.alive, res: { wood: Math.floor(p.res.wood), stone: Math.floor(p.res.stone), food: Math.floor(p.res.food), gold: Math.floor(p.res.gold) }, cap: storageCap(s, p),
+      index: p.index, color: p.color, alive: p.alive, res: { wood: Math.floor(p.res.wood), stone: Math.floor(p.res.stone), food: Math.floor(p.res.food), gold: Math.floor(p.res.gold) }, cap: storageCap(s, p), inc: income(s, p),
       lvl: p.lvl, xp: Math.floor(p.xp), xpNeed: xpNeed(p.lvl), picks: p.picks, tier: pickTier(p), plac: p.plac, zod: p.zod, dozor: p.dozor, ups,
       ability: p.ability, abilityCd: Math.ceil(p.abilityCd), warcry: Math.max(0, Math.ceil(p.warcryUntil - s.t)), bulwark: Math.max(0, Math.ceil(p.bulwarkUntil - s.t)),
       army: armyCount(s, o), cap2: armyCap(s, p), flags: p.flagsOwned, flagsTotal: flagCount(s, o), flagCap: flagCapOf(p), hasScout: s.units.some(u => u.owner === o && u.scout), scoutRespawn: Math.ceil(p.scoutRespawn),
       workshop: !!findB(s, o, 'workshop'), market: !!findB(s, o, 'market'), marketCd: Math.ceil(p.marketCd), rate: has(p, 'tradehouse') ? 2 : 3, mines: mineCount(s, o), hasCommander: hasCommander(s, o),
-      counts: { farmstead: countType(s, o, 'farmstead'), drill: countType(s, o, 'drill'), craft: countType(s, o, 'craft'), storage: countType(s, o, 'storage'), workshop: countType(s, o, 'workshop'), market: countType(s, o, 'market'), outpost: countType(s, o, 'outpost') },
+      counts: { farmstead: countType(s, o, 'farmstead'), drill: countType(s, o, 'drill'), craft: countType(s, o, 'craft'), storage: countType(s, o, 'storage'), workshop: countType(s, o, 'workshop'), market: countType(s, o, 'market'), alchemist: countType(s, o, 'alchemist'), outpost: countType(s, o, 'outpost') },
+      alch: findB(s, o, 'alchemist') ? 1 : 0, potion: s.t < p.potionUntil ? { k: p.potion, l: Math.ceil(p.potionUntil - s.t) } : null, brewCd: Math.ceil(p.brewCd), auto: p.auto, rally: p.rally, scoutAuto: p.scoutAuto ? 1 : 0, xbows: typeCount(s, o, 'crossbow'),
+      storm: p.storm ? { ph: p.storm.ph, n: p.storm.n || 0, k: p.storm.k || 0, x: p.storm.ph === 'go' ? p.storm.x : p.storm.tx, y: p.storm.ph === 'go' ? p.storm.y : p.storm.ty } : null, alarm: p.alarm && s.t - p.alarm.at < 10 ? { x: p.alarm.x, y: p.alarm.y, n: p.alarm.n } : null,
       buildR: buildRadius(p), costs, quests: { cards: q.cards.map(c => ({ type: c.type, text: c.text })), active: q.active ? { text: q.active.text, type: q.active.type, n: q.active.n, prog: Math.min(q.active.n, Math.floor(p.qc[q.active.k] - q.active.base)), left: Math.max(0, Math.ceil(q.active.until - s.t)) } : null, next: Math.max(0, Math.ceil(s.t < QUEST_FIRST ? QUEST_FIRST - s.t : q.next - s.t)), done: q.done, reward: questXp(s) },
       hint: s.tutorial ? tutHint(s, p) : undefined,
       notes: p.notes, found: p.found.map(i => { const e = playerOf(s, i); return e && e.alive && e.home ? { o: i, x: e.home.x, y: e.home.y } : null; }).filter(Boolean),
@@ -1170,18 +1303,18 @@ function serialize(s, o, full, vis) {
 function gridFor(s, o, full, vis, out) { for (let i = 0; i < W * H; i++) { const g = s.grid[i]; out[i] = full ? g : (vis[i] ? g : (g === o ? g : -2)); } return out; }
 function buildStats(s) {
   const terr = new Array(4).fill(0); for (let i = 0; i < W * H; i++) { const o = s.grid[i]; if (o >= 0) terr[o] = (terr[o] || 0) + 1; }
-  return s.players.map(p => ({ index: p.index, color: p.color, alive: p.alive, made: p.stats.made, lost: p.stats.lost, built: p.stats.built, blost: p.stats.blost, kills: p.stats.kills, razed: p.stats.razed, gathered: Math.floor(p.stats.gathered), guildLevel: p.lvl, territory: terr[p.index] || 0, quests: p.qdone || 0 }));
+  return s.players.map(p => ({ index: p.index, color: p.color, alive: p.alive, made: p.stats.made, lost: p.stats.lost, built: p.stats.built, blost: p.stats.blost, kills: p.stats.kills, razed: p.stats.razed, gathered: Math.floor(p.stats.gathered), guildLevel: p.lvl, territory: terr[p.index] || 0, quests: p.qdone || 0, score: Math.floor(p.score) }));
 }
-function chooseWinner(s) { const st = buildStats(s); st.sort((a, b) => (b.alive - a.alive) || (b.guildLevel - a.guildLevel) || (b.kills - a.kills)); return st.length ? st[0].index : -1; }
+function chooseWinner(s) { const st = buildStats(s); if (s.tree) { st.sort((a, b) => b.score - a.score || b.kills - a.kills); return st.length > 1 && st[0].score === st[1].score && st[0].kills === st[1].kills ? -1 : st[0].index; } st.sort((a, b) => (b.alive - a.alive) || (b.guildLevel - a.guildLevel) || (b.kills - a.kills)); return st.length ? st[0].index : -1; }
 
 // усі числа для розділу «Інформація»
 function info() {
   const cp = (o, ks) => { const r = {}; for (const k in o) { r[k] = {}; for (const q of ks) if (o[k][q] !== undefined) r[k][q] = o[k][q]; } return r; };
-  return { unit: Object.assign(cp(UNIT, ['hp', 'dmg', 'range', 'cd', 'speed', 'cost', 'build', 'cls', 'splash', 'splashPct', 'heal', 'healRange', 'healCd', 'aura', 'auraBonus', 'workshop']), { scout: { hp: 40, speed: SCOUT_SPEED[1] } }), build: cp(BUILD, ['hp', 'dmg', 'range', 'cd', 'cost', 'max', 'zod', 'res', 'kind', 'splash', 'splashPct', 'time']), peace: PEACE_TIME, cls: CLS, mob: MOB, camp: CAMP, biome: BIOME_MULT, rate: BASE_RATE, goldRate: GOLD_RATE, farmstead: FARMSTEAD_RATE, capBase: CAP_BASE, capStorage: CAP_STORAGE, army: ARMY_PER_BARRACKS, mineMax: MINE.max, mineHeavy: MINE.heavy, abilityCd: ABILITY_CD, scout: { vision: SCOUT_VISION.slice(1), respawn: SCOUT_RESPAWN }, upg: { plac: [1, 2, 3, 4, 5, 6].map(L => upgradeCost('plac', L)), zod: [1, 2, 3, 4, 5, 6].map(L => upgradeCost('zod', L)), dozor: [1, 2, 3, 4, 5].map(L => upgradeCost('dozor', L)) } };
+  return { unit: Object.assign(cp(UNIT, ['hp', 'dmg', 'range', 'cd', 'speed', 'cost', 'build', 'cls', 'splash', 'splashPct', 'max', 'vs', 'heal', 'healRange', 'healCd', 'aura', 'auraBonus', 'workshop']), { scout: { hp: 40, speed: SCOUT_SPEED[1] } }), build: cp(BUILD, ['hp', 'dmg', 'range', 'cd', 'cost', 'max', 'zod', 'res', 'kind', 'splash', 'splashPct', 'time']), peace: PEACE_TIME, cls: CLS, mob: MOB, camp: CAMP, biome: BIOME_MULT, rate: BASE_RATE, goldRate: GOLD_RATE, farmstead: FARMSTEAD_RATE, capBase: CAP_BASE, capStorage: CAP_STORAGE, army: ARMY_PER_BARRACKS, home: HOME, potion: POTION, tree: TREE, mods: MODS, mineMax: MINE.max, mineHeavy: MINE.heavy, abilityCd: ABILITY_CD, scout: { vision: SCOUT_VISION.slice(1), respawn: SCOUT_RESPAWN }, upg: { plac: [1, 2, 3, 4, 5, 6].map(L => upgradeCost('plac', L)), zod: [1, 2, 3, 4, 5, 6].map(L => upgradeCost('zod', L)), dozor: [1, 2, 3, 4, 5].map(L => upgradeCost('dozor', L)) } };
 }
 
 module.exports = {
   info,
-  W, H, COLORS, TICK_MS, DT, PEACE_TIME, WINTER, UNIT, BUILD, PERKS, BRANCHES, TIERS, CAMP, MOB,
+  W, H, COLORS, TICK_MS, DT, PEACE_TIME, WINTER, UNIT, BUILD, PERKS, BRANCHES, TIERS, CAMP, MOB, MODES, MODS, TREE,
   initGame, step, command, visibleCells, los, nearestLand, buildMap, distField, isBlocked, serialize, gridFor, buildStats, chooseWinner, checkDiscovery, playerOf, addXP, routeStep, sideAt,
 };

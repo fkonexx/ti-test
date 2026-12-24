@@ -793,4 +793,170 @@ iPhone: «Поділитися» → «На початковий екран», �
 Вийти з акаунта|Log out|Abmelden
 Мова|Language|Sprache
 Показати на карті|Show on map|Auf der Karte zeigen
+елітні герої коштують на 30% менше золота|elite heroes cost 30% less gold|Elitehelden kosten 30 % weniger Gold
+Бойовий темп|Battle tempo|Kampftempo
+усі герої б’ють на 10% частіше|all heroes attack 10% faster|alle Helden greifen 10 % schneller an
+Загартування|Tempering|Stählung
+усі герої +5% HP, шкоди й швидкості атаки|all heroes +5% HP, damage and attack speed|alle Helden +5 % HP, Schaden und Angriffstempo
+Велике військо|Great host|Großes Heer
+казарма дає 11 місць замість 7|a barracks gives 11 army slots instead of 7|eine Kaserne gibt 11 Plätze statt 7
+Влучні бійниці|Keen embrasures|Gute Schießscharten
+усі споруди +10% шкоди|all buildings +10% damage|alle Gebäude +10 % Schaden
+Цілющий двір|Healing yard|Heilender Hof
+армія біля гільдії лікується: 2 HP/с у радіусі 6|army heals near the guild: 2 HP/s within 6 cells|Armee heilt nahe der Gilde: 2 HP/s im Umkreis von 6
+тарани й катапульти +35% HP|rams and catapults +35% HP|Rammböcke und Katapulte +35 % HP
+облога +50% шкоди по спорудах|siege +50% damage to buildings|Belagerung +50 % Schaden an Gebäuden
+коли б’ють Заставу — 4 мечники (раз на 2 хв)|when the Bastion is hit, 4 swordsmen appear (every 2 min)|wird die Bastion angegriffen, kommen 4 Schwertkämpfer (alle 2 Min.)
+Твердиня|Stronghold|Festung
+усі споруди +25% HP, а бойові ще й +15% шкоди|all buildings +25% HP, armed ones also +15% damage|alle Gebäude +25 % HP, bewaffnete auch +15 % Schaden
+Сапери|Sappers|Mineure
+міни +75% шкоди|mines +75% damage|Minen +75 % Schaden
+Невтомна варта|Tireless watch|Unermüdliche Wache
+бойові споруди стріляють на 20% частіше|armed buildings shoot 20% faster|bewaffnete Gebäude schießen 20 % schneller
+Великий мур|Great wall|Große Mauer
+стіни +30% HP|walls +30% HP|Mauern +30 % HP
+місця на складі +25%|storage space +25%|Lagerplatz +25 %
+КНОПКА: 6 мечників, 4 лучниці й жрець на 2 хв, безкоштовно|BUTTON: 6 swordsmen, 4 archers and a priest for 2 min, free|TASTE: 6 Schwertkämpfer, 4 Bogenschützinnen und ein Priester für 2 Min., kostenlos
++0,3 золота за секунду|+0.3 gold per second|+0,3 Gold pro Sekunde
+Найманці прибули на 2 хвилини|Mercenaries are here for 2 minutes|Söldner sind für 2 Minuten da
+Натисни перк, щоб прочитати, що він дає.|Tap a perk to read what it does.|Tippe auf einen Perk, um zu lesen, was er bringt.
+Перк|Perk|Perk
+Обери перк · рівень {}|Pick a perk · level {}|Wähl einen Perk · Stufe {}
+Наступний вибір · рівень {}|Next choice · level {}|Nächste Wahl · Stufe {}
+Склад повний|Storage full|Lager voll
++{} за хвилину|+{} per minute|+{} pro Minute
+−20% HP, −15% шкоди|−20% HP, −15% damage|−20 % HP, −15 % Schaden
+Біля своєї гільдії військо слабше|Your army is weaker near your own guild|Nahe der eigenen Gilde ist deine Armee schwächer
+Своя база|Home base|Eigene Basis
+За 10 клітинок від гільдії твоє військо має −20% HP і −15% шкоди. Базу мають тримати споруди.|Within 10 cells of your guild your army has −20% HP and −15% damage. Buildings should hold the base.|Im Umkreis von 10 Feldern um deine Gilde hat deine Armee −20 % HP und −15 % Schaden. Die Basis sollen Gebäude halten.
+Обери воїнів і тапни карту: дійдуть і поб’ються самі. Щоб штурмувати, тапни ворожу споруду: військо спершу зніме вежі, пушки й Заставу поруч.|Pick units and tap the map: they walk and fight on their own. To storm a base, tap an enemy building: the army first takes down towers, cannons and the Bastion nearby.|Wähle Krieger und tippe auf die Karte: Sie laufen und kämpfen von selbst. Für einen Sturm tippe auf ein feindliches Gebäude: Die Armee schaltet erst Türme, Kanonen und die Bastion in der Nähe aus.
+Шкода спорудам ×2,5. Слабкий проти людей.|Damage to buildings ×2.5. Weak against people.|Schaden an Gebäuden ×2,5. Schwach gegen Menschen.
+нічия|draw|Unentschieden
+нічиї|draws|Unentschieden
+нічиїх|draws|Unentschieden
+Н|D|U
+Б’є споруди у 2,5 раза сильніше, але беззахисний проти людей. Найми один.|Hits buildings 2.5 times harder but is helpless against people. Hire one.|Trifft Gebäude 2,5-mal stärker, ist aber hilflos gegen Menschen. Heuere einen an.
+Усі перки|All perks|Alle Perks
+Обери режим|Choose a mode|Modus wählen
+обери режим|choose a mode|Modus wählen
+Режим|Mode|Modus
+Режими|Modes|Modi
+Класика|Classic|Klassisch
+Знищ ворожі гільдії й вистій останнім.|Destroy the enemy guilds and be the last one standing.|Zerstöre die feindlichen Gilden und bleib als Letzter übrig.
+Характер долини|Valley twist|Laune des Tals
+Звичайний бій з однією випадковою особливістю.|A normal match with one random twist.|Ein normaler Kampf mit einer zufälligen Besonderheit.
+Дерево знань|Tree of Knowledge|Baum der Weisheit
+15 хвилин. Тримай воїнів біля Дерева й набирай очки.|15 minutes. Keep warriors by the Tree and score points.|15 Minuten. Halte Krieger am Baum und sammle Punkte.
+Дерево знань: 15 хвилин. Веди воїнів у коло біля Дерева й набирай очки|Tree of Knowledge: 15 minutes. Lead warriors into the circle by the Tree and score points|Baum der Weisheit: 15 Minuten. Führe Krieger in den Kreis am Baum und sammle Punkte
+Густі ліси|Dense forests|Dichte Wälder
+дерева видобувається вдвічі більше, каменю на 30% менше|twice as much wood, 30% less stone|doppelt so viel Holz, 30 % weniger Stein
+Рання зима|Early winter|Früher Winter
+зима приходить на 12-й хвилині|winter comes at minute 12|der Winter kommt in Minute 12
+Дикі землі|Wild lands|Wildes Land
+удвічі більше монстрів і нагород за них|twice the monsters and twice the rewards|doppelt so viele Monster und Belohnungen
+Золота лихоманка|Gold rush|Goldrausch
+золоті жили є на обох берегах|gold veins on both banks|Goldadern an beiden Ufern
+Довгі ночі|Long nights|Lange Nächte
+ніч удвічі довша|nights are twice as long|die Nacht dauert doppelt so lang
+Велика вода|High water|Hochwasser
+бічних мостів немає, лише центральний|no side bridges, only the central one|keine Seitenbrücken, nur die mittlere
+Щедра ріка|Generous river|Großzügiger Fluss
+дари з’являються втричі частіше|gifts appear three times as often|Gaben erscheinen dreimal so oft
+Довгий мир|Long peace|Langer Frieden
+перші 4 хвилини без війни|the first 4 minutes are peaceful|die ersten 4 Minuten ohne Krieg
+Родючий рік|Fertile year|Fruchtbares Jahr
+увесь видобуток +25%|all income +25%|gesamter Ertrag +25 %
+Час облоги|Age of siege|Zeit der Belagerung
+тарани й катапульти на 30% дешевші|rams and catapults cost 30% less|Rammböcke und Katapulte 30 % billiger
+Міцні мури|Strong walls|Starke Mauern
+стіни й вежі вдвічі дешевші|walls and towers at half price|Mauern und Türme zum halben Preis
+Густий туман|Thick fog|Dichter Nebel
+усі бачать на чверть ближче|everyone sees a quarter less far|alle sehen ein Viertel weniger weit
+Дотик Мідаса|Touch of Midas|Hand des Midas
+золото в усіх безкінечне|everyone has endless gold|alle haben unendlich Gold
+безкінечне|endless|unendlich
+Дотик Мідаса: безкінечне|Touch of Midas: endless|Hand des Midas: unendlich
+Інша|Another|Andere
+Особливість долини|Valley twist|Besonderheit des Tals
+Щитоносець|Shieldbearer|Schildträger
+Лісоруб|Lumberjack|Holzfäller
+Арбалетниця|Crossbow woman|Armbrustschützin
+приймає постріли веж|draws tower fire|zieht Turmfeuer auf sich
+ламає споруди|breaks buildings|bricht Gebäude
+сильна, до 7 штук|strong, up to 7|stark, bis zu 7
+×2,5 по спорудах, по площі|×2.5 to buildings, splash|×2,5 gegen Gebäude, Fläche
+×2,5 лише по спорудах|×2.5, buildings only|×2,5, nur Gebäude
+Дім алхіміка|Alchemist’s house|Haus des Alchemisten
+зілля для всієї армії|potions for the whole army|Tränke für die ganze Armee
+макс. 7|max. 7|max. 7
+не в цьому режимі|not in this mode|nicht in diesem Modus
+Списоносець, щитоносець, лісоруб|Spearman, shieldbearer, lumberjack|Speerträger, Schildträger, Holzfäller
+Ассасін, арбалетниця|Assassin, crossbow woman|Assassine, Armbrustschützin
+Майстерня, таран, дім алхіміка|Workshop, ram, alchemist’s house|Werkstatt, Rammbock, Haus des Alchemisten
+Повторювати найм|Repeat hiring|Anwerben wiederholen
+Повтор:|Repeat:|Wiederholen:
+Обери воїна…|Pick a warrior…|Wähle einen Krieger…
+Обери воїна: казарми найматимуть його самі, поки є ресурси й місце.|Pick a warrior: barracks will keep hiring it while you have resources and room.|Wähle einen Krieger: Die Kasernen werben ihn weiter an, solange Rohstoffe und Platz da sind.
+Точка збору|Rally point|Sammelpunkt
+Точка збору: є|Rally point: set|Sammelpunkt: gesetzt
+Точку збору прибрано|Rally point removed|Sammelpunkt entfernt
+Повтор найму вимкнено|Repeat hiring is off|Wiederholtes Anwerben ist aus
+Казарми самі наймають: {}|Barracks keep hiring: {}|Kasernen werben weiter an: {}
+Цього воїна ще не відкрито|This warrior isn’t unlocked yet|Dieser Krieger ist noch nicht frei
+Нові воїни йтимуть сюди самі|New warriors will walk here on their own|Neue Krieger laufen von selbst hierher
+Тапни місце, куди йтимуть нові воїни|Tap where new warriors should go|Tippe, wohin neue Krieger gehen sollen
+Штурм|Assault|Sturm
+Штурм: тапни ворожу споруду|Assault: tap an enemy building|Sturm: Tippe auf ein feindliches Gebäude
+Тапни ворожу споруду, яку видно|Tap an enemy building you can see|Tippe auf ein sichtbares feindliches Gebäude
+Штурм: військо збереться поруч, дочекається облоги й ударить разом|Assault: the army gathers nearby, waits for siege and strikes together|Sturm: Die Armee sammelt sich in der Nähe, wartet auf die Belagerung und schlägt gemeinsam zu
+Штурм: зібралось {} з {}|Assault: {} of {} gathered|Sturm: {} von {} da
+Штурм триває|Assault under way|Sturm läuft
+Усі на місці — штурм!|Everyone is here, attack!|Alle sind da, Sturm!
+Штурм завершено|Assault finished|Sturm beendet
+Збирати дари самому|Collect gifts automatically|Gaben selbst sammeln
+Збирає дари сам|Collecting gifts|Sammelt Gaben selbst
+Розвідник чекає наказів|The scout awaits orders|Der Späher wartet auf Befehle
+Розвідник сам збиратиме дари, які бачить|The scout will collect gifts it can see|Der Späher sammelt Gaben, die er sieht
+Базу атакують|Base under attack|Basis wird angegriffen
+Зілля|Potions|Tränke
+Життя|Life|Leben
+Лють|Fury|Zorn
+Вітер|Wind|Wind
+армія лікується, 2 HP/с, навіть у бою|the army heals 2 HP/s, even in combat|die Armee heilt 2 HP/s, auch im Kampf
+армія завдає на 20% більше шкоди|the army deals 20% more damage|die Armee macht 20 % mehr Schaden
+армія отримує на 20% менше шкоди|the army takes 20% less damage|die Armee erleidet 20 % weniger Schaden
+армія рухається на 20% швидше|the army moves 20% faster|die Armee läuft 20 % schneller
+Дім алхіміка зруйновано.|The alchemist’s house is destroyed.|Das Haus des Alchemisten ist zerstört.
+{} діє ще {}|{} lasts {} more|{} wirkt noch {}
+Котел холоне: {}|The cauldron is cooling: {}|Der Kessel kühlt ab: {}
+Обери зілля. Воно одразу подіє на всю армію на 2 хвилини.|Pick a potion. It affects your whole army at once for 2 minutes.|Wähle einen Trank. Er wirkt sofort 2 Minuten lang auf die ganze Armee.
+Ціна:|Cost:|Preis:
+Тут росте Дерево знань|The Tree of Knowledge grows here|Hier wächst der Baum der Weisheit
+Біля Дерева можна ставити лише вежі|Only towers can be built near the Tree|Am Baum sind nur Türme erlaubt
+Дерево знань: воїни в колі приносять очки. Рахуються до 20 на гравця|Tree of Knowledge: warriors in the circle score points. Up to 20 per player count|Baum der Weisheit: Krieger im Kreis bringen Punkte. Bis zu 20 pro Spieler zählen
+Вода — у цій долині Злату можна перейти лише центральним мостом|Water. In this valley the Zlata can only be crossed by the central bridge|Wasser. In diesem Tal führt nur die mittlere Brücke über die Zlata
+Коса біля Дерева: вежі ставлять біля прапора, пушки й міни — ні|The spit by the Tree: towers go next to a flag, cannons and mines are not allowed|Die Landzunge am Baum: Türme neben einer Flagge, keine Kanonen und Minen
+Дерево знань: правила|Tree of Knowledge: rules|Baum der Weisheit: Regeln
+Кожен воїн у колі щосекунди приносить очки: звичайний 10, елітний 13, облога 15.|Each warrior in the circle scores every second: standard 10, elite 13, siege 15.|Jeder Krieger im Kreis bringt pro Sekunde Punkte: Standard 10, Elite 13, Belagerung 15.
+Рахуються до 20 воїнів гравця. Якщо їх більше, гра бере найцінніших.|Up to 20 warriors per player count. If there are more, the most valuable ones are used.|Es zählen bis zu 20 Krieger pro Spieler. Bei mehr nimmt das Spiel die wertvollsten.
+Поки в колі є хоч один твій воїн, маєш +0,5 золота за секунду.|While at least one of your warriors is in the circle, you get +0.5 gold per second.|Solange mindestens ein Krieger im Kreis steht, bekommst du +0,5 Gold pro Sekunde.
+Застави й гільдії знищити не можна. Стін немає.|Bastions and guilds can’t be destroyed. There are no walls.|Bastionen und Gilden sind unzerstörbar. Es gibt keine Mauern.
+Біля Дерева можна ставити вежі, але лише поруч зі своїм прапором.|You can build towers near the Tree, but only next to your flag.|Am Baum darfst du Türme bauen, aber nur neben deiner Flagge.
+Слава йде в 1,5 раза швидше. Перк «Великий мур» тут зміцнює вежі.|Glory comes 1.5 times faster. The “Great wall” perk strengthens towers here.|Ruhm kommt 1,5-mal schneller. Der Perk „Große Mauer“ stärkt hier Türme.
+Очки й час видно всім. На 15-й хвилині перемагає той, у кого очок більше.|Points and time are visible to all. At minute 15 the highest score wins.|Punkte und Zeit sehen alle. In Minute 15 gewinnt, wer mehr Punkte hat.
+Особливості долини|Valley twists|Besonderheiten des Tals
+Зілля діє 2 хвилини. Наступне можна варити через хвилину після закінчення.|A potion lasts 2 minutes. The next one can be brewed a minute after it ends.|Ein Trank wirkt 2 Minuten. Den nächsten kannst du eine Minute danach brauen.
+Вежі, пушки й Застава стріляють спершу в нього, поки він поруч. Сам б’є слабко.|Towers, cannons and the Bastion shoot at him first while he is in range. Hits weakly.|Türme, Kanonen und die Bastion schießen zuerst auf ihn, solange er nah ist. Schlägt schwach zu.
+Ламає споруди краще за інших звичайних воїнів.|Breaks buildings better than other standard warriors.|Bricht Gebäude besser als andere Standardkrieger.
+Стріляє рідко, але дуже боляче. На імперію — не більше семи.|Shoots rarely but hits very hard. No more than seven per empire.|Schießt selten, trifft aber sehr hart. Höchstens sieben pro Reich.
+Варить зілля, що діє 2 хвилини одразу на всю армію.|Brews potions that affect the whole army for 2 minutes.|Braut Tränke, die 2 Minuten auf die ganze Armee wirken.
+У зоні будівництва своєї гільдії твоє військо має −20% HP і −15% шкоди. Базу мають тримати споруди.|Inside your guild’s building zone your army has −20% HP and −15% damage. Buildings should hold the base.|In der Bauzone deiner Gilde hat deine Armee −20 % HP und −15 % Schaden. Die Basis sollen Gebäude halten.
+По спорудах|To buildings|Gegen Gebäude
+По елітних|To elite|Gegen Elite
+Очок порівну|Equal points|Punktgleichstand
+Дерево знань обрало тебе|The Tree of Knowledge chose you|Der Baum der Weisheit hat dich gewählt
+Дерево знань обрало:|The Tree of Knowledge chose:|Der Baum der Weisheit wählte:
+Очки Дерева|Tree points|Baumpunkte
+стіни +30% HP і лікуються самі поза боєм|walls +30% HP and repair themselves out of combat|Mauern +30 % HP und reparieren sich außerhalb des Kampfes
+Штурм: тапни Дерево або ворожу споруду|Assault: tap the Tree or an enemy building|Sturm: Tippe auf den Baum oder ein feindliches Gebäude
 `;

@@ -37,7 +37,7 @@
       <div id="authMsg" class="authmsg"></div>
       <button id="authSubmit" class="btn primary big">Увійти</button>
       <button id="guestBtn" class="btn quiet">Грати гостем · без збереження статистики</button>
-      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.5</span></div>
+      <div class="foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v10.0</span></div>
     </div>
   </section>
 
@@ -62,7 +62,7 @@
 
     <div class="mm-play">
       <button id="resumeGameBtn" class="btn resume big" style="display:none">↩ Повернутися до бою</button>
-      <button id="quickBtn" class="btn cta"><b>Грати</b><small>швидкий бій · 2–4 гравці</small></button>
+      <button id="quickBtn" class="btn cta"><b>Грати</b><small>обери режим · 2–4 гравці</small></button>
       <div class="mm-row">
         <button id="friendsBtn" class="btn second big"><span class="bi">👥</span>З другом</button>
         <button id="roomsBtn" class="btn second big"><span class="bi">📋</span>Кімнати</button>
@@ -76,7 +76,7 @@
       <button id="boardBtn"><b>🏆</b><span>Лідери</span></button>
       <button id="newsBtn"><b>✨</b><span>Що нового</span><em id="newsBadge" class="badge-new hidden">1</em></button>
     </nav>
-    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v9.5</span></div>
+    <div class="mm-foot"><span class="online js-online">… онлайн</span><span class="ver js-ver">v10.0</span></div>
     <input id="nameInput" type="hidden" />
   </section>
   <div id="friendsBox" class="modal hidden">
@@ -90,6 +90,14 @@
         <input id="codeInput" maxlength="6" placeholder="КОД" autocapitalize="characters" autocomplete="off" />
         <button id="joinBtn" class="btn second">Увійти</button>
       </div>
+    </div>
+  </div>
+
+  <div id="modesBox" class="modal hidden">
+    <div class="card modalcard modescard">
+      <button class="pclose" id="modesClose" aria-label="Закрити">✕</button>
+      <div class="modalhead">Обери режим</div>
+      <div class="mcards"></div>
     </div>
   </div>
 
@@ -164,6 +172,8 @@
     <button id="abilityBtn" class="hidden" aria-label="Активне вміння (Q)"></button>
     <div id="tutGuide" class="hidden"></div>
     <div id="ctxbar" class="hidden"></div>
+    <div id="scorebar" class="hidden"></div>
+    <button id="alarmBtn" class="hidden">⚠ Базу атакують</button>
 
     <!-- нижня панель -->
     <nav id="controls">
@@ -192,7 +202,7 @@
     <div class="card modalcard wide">
       <button class="pclose" id="infoClose" aria-label="Закрити">✕</button>
       <div class="modalhead">📋 Інформація</div>
-      <div id="infoTabs" class="tabs5"><button data-t="basics">Основи</button><button data-t="units">Герої</button><button data-t="builds">Споруди</button><button data-t="perks">Перки</button><button data-t="mobs">Монстри</button><button data-t="lore">Легенда</button></div>
+      <div id="infoTabs" class="tabs5"><button data-t="basics">Основи</button><button data-t="units">Герої</button><button data-t="builds">Споруди</button><button data-t="modes">Режими</button><button data-t="perks">Перки</button><button data-t="mobs">Монстри</button><button data-t="lore">Легенда</button></div>
       <div id="infoBody" class="wbody"></div>
     </div>
   </div>
@@ -246,6 +256,7 @@
   <script src="terrain.js"></script>
   <script src="screens.js"></script>
   <script src="tutorial.js"></script>
+  <script src="modes.js"></script>
   <script src="client.js"></script>
 </body>
 </html>
